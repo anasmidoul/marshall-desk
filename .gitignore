@@ -1,0 +1,12 @@
+node_modules
+.next
+out
+dist
+coverage
+.turbo
+.wrangler
+.env
+.env*.local
+*.tsbuildinfo
+.DS_Store
+packages/db/generated

@@ -1,0 +1,12 @@
+// Prisma 7 schema for MarshalDesk. Models are added in milestone 1 (see PRD.md).
+// Vector columns use Unsupported("vector(1536)"); the vector extension and HNSW
+// index are created in custom SQL migrations (see docs/TECH-STACK.md).
+
+generator client {
+  provider = "prisma-client"
+  output   = "../generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
