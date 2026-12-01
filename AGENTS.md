@@ -1,4 +1,4 @@
-# MarshalDesk
+# MarshallDesk
 
 Intercom-style customer support: businesses embed a chat widget, an agent answers visitors from the workspace's knowledge base, and the owner takes over when needed. pnpm monorepo, Next.js on Vercel, Neon, PartyKit on Cloudflare.
 
@@ -30,6 +30,7 @@ Run from the repo root:
 - `pnpm dev` / `pnpm build`: the web app
 - `pnpm typecheck`, `pnpm lint`, `pnpm format:check`: the done gate. Work is finished when all three pass (plus `pnpm build` for `apps/web` changes).
 - `pnpm --filter @marshal-desk/db migrate:dev` / `generate`: Prisma
+- `pnpm --filter @marshal-desk/web test`: workspace-isolation tests (Vitest, against the Development database)
 - `pnpm --filter <package> add <dep>`: add a dependency to the package that uses it
 - A dependency whose install script must run goes under `allowBuilds` in `pnpm-workspace.yaml`; pnpm skips install scripts otherwise.
 
@@ -63,5 +64,7 @@ Realtime uses `partyserver` on Cloudflare Workers (+ `partysocket` client). Read
 ## Schema and config
 
 - Schema changes go through Prisma Migrate in `packages/db`; anything Prisma can't express (the `vector` extension, HNSW index) goes in a custom SQL migration (`--create-only`). Migrations run on the Neon development branch before production, over `DIRECT_URL`.
+- Setting up or deploying to the production database (migrations, the `app_runtime` role) → [packages/db/README.md](packages/db/README.md).
 - Neon services change only through `neon.ts` + `neon deploy`; Cloudflare through `apps/realtime/wrangler.jsonc`.
+- Neon Auth settings (sign-in methods, plugins, OAuth, trusted domains) live outside `neon.ts`, per branch: check and change them per [docs/NEON-AUTH.md](docs/NEON-AUTH.md).
 - Secrets stay in platform environment settings; `.env.example` files list the variable names.

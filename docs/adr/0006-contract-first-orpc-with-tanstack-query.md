@@ -4,7 +4,7 @@ status: accepted
 
 # Contract-first oRPC with TanStack Query instead of Server Actions
 
-Every read and write in MarshalDesk is an oRPC procedure. Contracts (Zod input/output schemas plus OpenAPI routes) live in `packages/contract` and are implemented in `apps/web`. The same router is served twice: by `RPCHandler` at `/api/rpc` for the app, and by `OpenAPIHandler` at `/api/v1` with the spec at `/api/v1/openapi.json`. TanStack Query sits on top. Server Components prefetch through oRPC's server-side client and hydrate with `HydrationBoundary`; client components use `useQuery` and `useMutation`; PartyKit events update the query cache. Server Actions are not used. We use oRPC v2, pinned to its beta tag.
+Every read and write in MarshallDesk is an oRPC procedure. Contracts (Zod input/output schemas plus OpenAPI routes) live in `packages/contract` and are implemented in `apps/web`. The same router is served twice: by `RPCHandler` at `/api/rpc` for the app, and by `OpenAPIHandler` at `/api/v1` with the spec at `/api/v1/openapi.json`. TanStack Query sits on top. Server Components prefetch through oRPC's server-side client and hydrate with `HydrationBoundary`; client components use `useQuery` and `useMutation`; PartyKit events update the query cache. Server Actions are not used. We use oRPC v2, pinned to its beta tag.
 
 ## Why
 

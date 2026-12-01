@@ -13,7 +13,7 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "MarshalDesk",
+  title: "MarshallDesk",
   description: "Customer support with an AI agent and live chat.",
 };
 

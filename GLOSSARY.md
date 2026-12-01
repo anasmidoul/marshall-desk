@@ -1,6 +1,6 @@
-# MarshalDesk
+# MarshallDesk
 
-MarshalDesk lets a business put a chat widget on its website, where an AI agent answers visitors from the business's own knowledge and the business can take over the conversation.
+MarshallDesk lets a business put a chat widget on its website, where an AI agent answers visitors from the business's own knowledge and the business can take over the conversation.
 
 ## People and tenancy
 
