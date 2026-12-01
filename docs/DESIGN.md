@@ -5,7 +5,7 @@ How MarshallDesk looks and how its UI is built. Tokens live in [`apps/web/app/gl
 ## Principles
 
 1. **Build on the primitives.** Next.js, Tailwind CSS v4 and shadcn/ui (Base UI) are the foundation. Every interactive element starts as a shadcn component; when it needs a new look, add a **variant** to that component's `cva` definition in `components/ui/`. Page code passes variants, and uses `className` only for layout (position, spacing, width).
-2. **Tokens, never raw values.** Colors, shadows, easing and animations are theme tokens. Components reference token utilities (`bg-pill`, `shadow-glow`), never hex codes.
+2. **Tokens, never raw values.** Colors, shadows, easing and animations are theme tokens. Components reference token utilities (`bg-pill`, `shadow-glow`), never hex codes. The one exception is Google's four-color "G" in `components/auth/google-button.tsx`, which keeps Google's brand hex fills as their guidelines require.
 3. **One composition per screen.** The landing page is a single viewport: header, hero, stats over a video. No cards in the hero.
 4. **Honest copy.** Every claim on a page must be true of the product as specified in the PRD: no invented customers, logos or metrics. Use [GLOSSARY.md](../GLOSSARY.md) terms; in product UI the agent appears under its configured name, and the label "AI" is not used.
 5. **Motion that settles.** Elements arrive once, quickly, and then stay still. Everything respects `prefers-reduced-motion`.
@@ -14,35 +14,35 @@ How MarshallDesk looks and how its UI is built. Tokens live in [`apps/web/app/gl
 
 MarshallDesk has two visual surfaces that share fonts and primitives but not colors.
 
-| Surface | Where | Look |
-| --- | --- | --- |
-| **Marketing** | Landing page (`app/page.tsx`) | Black, full-bleed video, white and charcoal pills, dot-matrix display type, soft white glow on the primary action |
-| **Product** | Dashboard, widget iframe, auth | shadcn `base-nova` neutral theme (light), semantic tokens; the widget is tinted by the workspace's chosen color preset |
+| Surface       | Where                          | Look                                                                                                                   |
+| ------------- | ------------------------------ | ---------------------------------------------------------------------------------------------------------------------- |
+| **Marketing** | Landing page (`app/page.tsx`)  | Black, full-bleed video, white and charcoal pills, dot-matrix display type, soft white glow on the primary action      |
+| **Product**   | Dashboard, widget iframe, auth | shadcn `base-nova` neutral theme (light), semantic tokens; the widget is tinted by the workspace's chosen color preset |
 
 ## Typography
 
-| Role | Font | Loaded via | Used for |
-| --- | --- | --- | --- |
-MarshallDesk uses the Geist family everywhere, self-hosted through `next/font/google`.
+| Role                                                                                   | Font | Loaded via | Used for |
+| -------------------------------------------------------------------------------------- | ---- | ---------- | -------- |
+| MarshallDesk uses the Geist family everywhere, self-hosted through `next/font/google`. |
 
-| Role | Font | Loaded in | Used for |
-| --- | --- | --- | --- |
-| UI | **Geist** 400 / 500 / 600 (`--font-sans`) | Root layout | All interface text, body copy, buttons, numbers |
-| Display | **Geist Pixel** (`--font-display` → `--font-geist-pixel`) | Landing page | Headlines and stat glyphs only |
-| Code | **Geist Mono** (`--font-mono`) | Root layout | Code, embed snippets |
+| Role    | Font                                                      | Loaded in    | Used for                                        |
+| ------- | --------------------------------------------------------- | ------------ | ----------------------------------------------- |
+| UI      | **Geist** 400 / 500 / 600 (`--font-sans`)                 | Root layout  | All interface text, body copy, buttons, numbers |
+| Display | **Geist Pixel** (`--font-display` → `--font-geist-pixel`) | Landing page | Headlines and stat glyphs only                  |
+| Code    | **Geist Mono** (`--font-mono`)                            | Root layout  | Code, embed snippets                            |
 
 ### Marketing type scale
 
-| Element | Size | Tracking | Leading |
-| --- | --- | --- | --- |
+| Element                               | Size                                                                          | Tracking                                             | Leading            |
+| ------------------------------------- | ----------------------------------------------------------------------------- | ---------------------------------------------------- | ------------------ |
 | Headline (display, 2 lines, `nowrap`) | `clamp(30px, 9vw, 46px)` below 720 px; `clamp(28px, 6.2vw, 80px)` from 720 px | −0.04em ≤ 420 px, −0.03em < 720 px, −0.04em ≥ 720 px | 1.04 / 1.05 / 1.12 |
-| Subhead | `clamp(13.5px + 2pt, 1.55vw + 2pt, 16.5px + 2pt)` | normal | 1.55 |
-| Nav links, nav buttons | `clamp(13px, 1.4vw, 15px)`, weight 500 | −0.01em | — |
-| CTA | `clamp(13.5px, 1.5vw, 14.5px)`, weight 600 | — | — |
-| Trust pill | `clamp(12px, 1.4vw, 13.5px)` (12 px on mobile), weight 500 | — | — |
-| Stat glyph (display) | `clamp(22px, 3vw, 33px)` | — | 1 |
-| Stat value | `clamp(18px, 2.2vw, 26px)`, weight 500, tabular numbers | −0.025em | — |
-| Stat label | `clamp(11px, 1.2vw, 12.5px)` | — | — |
+| Subhead                               | `clamp(13.5px + 2pt, 1.55vw + 2pt, 16.5px + 2pt)`                             | normal                                               | 1.55               |
+| Nav links, nav buttons                | `clamp(13px, 1.4vw, 15px)`, weight 500                                        | −0.01em                                              | —                  |
+| CTA                                   | `clamp(13.5px, 1.5vw, 14.5px)`, weight 600                                    | —                                                    | —                  |
+| Trust pill                            | `clamp(12px, 1.4vw, 13.5px)` (12 px on mobile), weight 500                    | —                                                    | —                  |
+| Stat glyph (display)                  | `clamp(22px, 3vw, 33px)`                                                      | —                                                    | 1                  |
+| Stat value                            | `clamp(18px, 2.2vw, 26px)`, weight 500, tabular numbers                       | −0.025em                                             | —                  |
+| Stat label                            | `clamp(11px, 1.2vw, 12.5px)`                                                  | —                                                    | —                  |
 
 Headlines stay solid white: no gradients, shimmer or scan effects.
 
@@ -52,18 +52,18 @@ Headlines stay solid white: no gradients, shimmer or scan effects.
 
 Defined in the `@theme` block of `globals.css`; each becomes a Tailwind utility (`bg-*`, `text-*`, `border-*`).
 
-| Token | Value | Use |
-| --- | --- | --- |
-| `ink` | `#000000` | Page background; text on white |
-| `ink-foreground` | `#ffffff` | Headline, values, white pills, brand disc |
-| `ink-muted` | `#8e8e8e` | Stat labels |
-| `ink-subtle` | `#d0d0d0` | Subhead (at 80% opacity) |
-| `nav-foreground` | `#2e2e2e` | Nav link text on the white pill |
-| `pill` | `#28282a` | Dark pills: sign in, menu trigger, trust ring and pill |
-| `pill-hover` | `#323234` | Dark pill hover |
-| `pill-foreground` | `#c8c8c8` | Text on dark pills |
-| `pill-border` | `rgb(255 255 255 / 0.4)` | Outline of trust rings and trust pill |
-| `pill-muted` | `#c4c2c3` | Trust pill text |
+| Token             | Value                    | Use                                                    |
+| ----------------- | ------------------------ | ------------------------------------------------------ |
+| `ink`             | `#000000`                | Page background; text on white                         |
+| `ink-foreground`  | `#ffffff`                | Headline, values, white pills, brand disc              |
+| `ink-muted`       | `#8e8e8e`                | Stat labels                                            |
+| `ink-subtle`      | `#d0d0d0`                | Subhead (at 80% opacity)                               |
+| `nav-foreground`  | `#2e2e2e`                | Nav link text on the white pill                        |
+| `pill`            | `#28282a`                | Dark pills: sign in, menu trigger, trust ring and pill |
+| `pill-hover`      | `#323234`                | Dark pill hover                                        |
+| `pill-foreground` | `#c8c8c8`                | Text on dark pills                                     |
+| `pill-border`     | `rgb(255 255 255 / 0.4)` | Outline of trust rings and trust pill                  |
+| `pill-muted`      | `#c4c2c3`                | Trust pill text                                        |
 
 ### Product tokens
 
@@ -75,14 +75,14 @@ The widget is tinted with one of eight presets the owner picks (PRD): blue, indi
 
 ## Elevation and effects
 
-| Token | Value | Use |
-| --- | --- | --- |
-| `shadow-nav` | `0 4px 14px rgb(0 0 0 / 0.16)` | Brand disc, nav pill, dark pills. Keep it soft. |
-| `shadow-sheet` | `0 20px 60px rgb(0 0 0 / 0.45)` | Mobile menu sheet |
-| `shadow-glow` | white ring + 22 px and 44 px white blur | Primary CTA at rest |
-| `shadow-glow-strong` | stronger version | Primary CTA on hover |
-| `text-shadow-headline` | `0 2px 28px rgb(0 0 0 / 0.4)` | Headline legibility over bright video frames |
-| `text-shadow-body` | `0 1px 14px rgb(0 0 0 / 0.35)` | Subhead legibility |
+| Token                  | Value                                   | Use                                             |
+| ---------------------- | --------------------------------------- | ----------------------------------------------- |
+| `shadow-nav`           | `0 4px 14px rgb(0 0 0 / 0.16)`          | Brand disc, nav pill, dark pills. Keep it soft. |
+| `shadow-sheet`         | `0 20px 60px rgb(0 0 0 / 0.45)`         | Mobile menu sheet                               |
+| `shadow-glow`          | white ring + 22 px and 44 px white blur | Primary CTA at rest                             |
+| `shadow-glow-strong`   | stronger version                        | Primary CTA on hover                            |
+| `text-shadow-headline` | `0 2px 28px rgb(0 0 0 / 0.4)`           | Headline legibility over bright video frames    |
+| `text-shadow-body`     | `0 1px 14px rgb(0 0 0 / 0.35)`          | Subhead legibility                              |
 
 **Radius:** pills and discs are fully round; the mobile menu sheet is 28 px; product UI follows the shadcn scale (`--radius: 0.625rem`).
 
@@ -95,14 +95,14 @@ The widget is tinted with one of eight presets the owner picks (PRD): blue, indi
 
 ## Motion
 
-| Token | Definition | Used by |
-| --- | --- | --- |
-| `ease-out-expo` | `cubic-bezier(0.22, 1, 0.36, 1)` | Every entrance |
-| `animate-slide-down` | 0.7 s, from −18 px | Header |
-| `animate-reveal` | 0.85 s, from 22 px down, 98% scale, 6 px blur | Trust row, subhead, stats |
-| `animate-reveal-pulse` | 1 s, reveal that overshoots to 104% | Primary CTA |
-| `animate-headline-fade` | 0.85 s, from 14 px down | Each headline line |
-| `animate-link-in` | 0.4 s, from 8 px down | Mobile menu links |
+| Token                   | Definition                                    | Used by                   |
+| ----------------------- | --------------------------------------------- | ------------------------- |
+| `ease-out-expo`         | `cubic-bezier(0.22, 1, 0.36, 1)`              | Every entrance            |
+| `animate-slide-down`    | 0.7 s, from −18 px                            | Header                    |
+| `animate-reveal`        | 0.85 s, from 22 px down, 98% scale, 6 px blur | Trust row, subhead, stats |
+| `animate-reveal-pulse`  | 1 s, reveal that overshoots to 104%           | Primary CTA               |
+| `animate-headline-fade` | 0.85 s, from 14 px down                       | Each headline line        |
+| `animate-link-in`       | 0.4 s, from 8 px down                         | Mobile menu links         |
 
 - **Stagger** with inline `animationDelay`: trust 0.05 s → headline lines 0.12 s / 0.3 s → subhead 0.28 s → CTA 0.4 s → stats 0.5 s + 0.08 s each.
 - **Count-up:** stat values ease out (cubic) from 0 once, when the row first enters the viewport (25% visible); duration 1500 ms + 80 ms per item, start 480 ms + 90 ms per item.
@@ -113,30 +113,80 @@ The widget is tinted with one of eight presets the owner picks (PRD): blue, indi
 
 ### shadcn primitives and their marketing variants
 
-| Component | Variant / prop | Look | Used for |
-| --- | --- | --- | --- |
-| `Button` | `variant="glow"` + `size="cta"` | White pill, black semibold text, white glow | Primary call to action on dark |
-| `Button` | `variant="pill"` + `size="nav"` | Charcoal pill matching the nav height | Sign in |
-| `Button` | `variant="pill"` + `size="icon-nav"` | 48 px charcoal disc; turns white while its popup is open (`data-popup-open`) | Mobile menu trigger |
-| `Badge` | `variant="pill"` | Charcoal outlined pill sized by `--trust-size` | Trust statement |
-| `Avatar` | `variant="ring"` | Charcoal outlined ring with a white inner disc; icons size to the ring | Trust row avatars |
-| `NavigationMenuLink` | `variant="pill"` | Dimmed label (50% → 75% hover → 100% active), three-dot active marker | Header and mobile menu links |
-| `SheetContent` | `overlayClassName` | Lets a sheet set its own overlay tint and blur | Mobile menu (`bg-ink/60`, 6 px blur) |
+| Component            | Variant / prop                       | Look                                                                         | Used for                             |
+| -------------------- | ------------------------------------ | ---------------------------------------------------------------------------- | ------------------------------------ |
+| `Button`             | `variant="glow"` + `size="cta"`      | White pill, black semibold text, white glow                                  | Primary call to action on dark       |
+| `Button`             | `variant="pill"` + `size="nav"`      | Charcoal pill matching the nav height                                        | Sign in                              |
+| `Button`             | `variant="pill"` + `size="icon-nav"` | 48 px charcoal disc; turns white while its popup is open (`data-popup-open`) | Mobile menu trigger                  |
+| `Badge`              | `variant="pill"`                     | Charcoal outlined pill sized by `--trust-size`                               | Trust statement                      |
+| `Avatar`             | `variant="ring"`                     | Charcoal outlined ring with a white inner disc; icons size to the ring       | Trust row avatars                    |
+| `NavigationMenuLink` | `variant="pill"`                     | Dimmed label (50% → 75% hover → 100% active), three-dot active marker        | Header and mobile menu links         |
+| `SheetContent`       | `overlayClassName`                   | Lets a sheet set its own overlay tint and blur                               | Mobile menu (`bg-ink/60`, 6 px blur) |
 
-Links that look like buttons use `buttonVariants(...)` on Next.js `<Link>`. Base UI composes with the `render` prop, not `asChild`.
+### Product variants
+
+| Component                   | Variant / prop                     | Look                                         | Used for                                                                                                               |
+| --------------------------- | ---------------------------------- | -------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| `Input`                     | `variant="otp"`                    | Mono digits spaced `0.4em`                   | One-time code fields (`OtpInput`)                                                                                      |
+| `Button` / `buttonVariants` | `variant="link"` + `size="inline"` | Underlined link text with no box (`h-auto`, no padding) | Text actions inside a sentence or beside a label: "Forgot your password?", "Use a different email", "Not you? Log out" |
+
+Links that look like buttons use `cn(buttonVariants(...))` on Next.js `<Link>`: `cva` output is not merged, so without `cn` a base class such as `border-transparent` can override the variant's (`Button` merges through `cn` itself). Base UI composes with the `render` prop, not `asChild`.
 
 Add components with `pnpm dlx shadcn@latest add <name>` from `apps/web`; decline overwrites of existing files, because they carry these variants.
 
+### Brand (`components/brand/`)
+
+Shared by the landing page, the auth layout and the dashboard.
+
+| Component                               | Variant / prop                                              | Look                                                                                                                                         | Used for                                      |
+| --------------------------------------- | ----------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------- |
+| `BrandMark`                             | `variant="marketing"` + `size="marketing"` (defaults)       | White disc, black glyph, `shadow-nav`, 4% hover scale; 48 px, `clamp(40px, 4.4vw, 46px)` from `tablet`                                       | Landing header                                |
+| `BrandMark`                             | `variant="product"` + `size="sm"` (24 px) or `"md"` (32 px) | `bg-primary` disc, `text-primary-foreground` glyph, no shadow or hover scale, focus ring                                                     | Auth form column, dashboard sidebar           |
+| `BrandGlyph` + `brandMarkVariants(...)` | —                                                           | The glyph inside a styled `<span>`                                                                                                           | A mark inside a larger link (mark + wordmark) |
+| `BackgroundVideo`                       | `mode="always"` (default)                                   | Decorative full-bleed looping video on `bg-ink`                                                                                              | Landing page                                  |
+| `BackgroundVideo`                       | `mode="lg-only"`                                            | Same, but the `<video>` mounts only at `lg` (64 rem) and up without reduced motion, so nothing downloads on phones; plain `bg-ink` otherwise | Auth layout panel                             |
+
+`BrandMark` takes `href` (default `/`) and `label` (default "MarshallDesk home") for its link.
+
 ### Landing composition (`components/landing/`)
 
-| File | Role |
-| --- | --- |
-| `content.tsx` | All landing copy: nav, trust row, headline, subhead, CTA, stats |
-| `background-video.tsx` | Decorative full-bleed looping video |
-| `brand-mark.tsx` | Circular brand disc (placeholder glyph until a real logo exists) |
-| `site-header.tsx` | Brand mark, nav pill, sign in, mobile burger + menu sheet |
-| `hero.tsx` | Trust row, headline, subhead, CTA |
-| `stats.tsx` | Four counting metrics |
+| File              | Role                                                            |
+| ----------------- | --------------------------------------------------------------- |
+| `content.tsx`     | All landing copy: nav, trust row, headline, subhead, CTA, stats |
+| `site-header.tsx` | Brand mark, nav pill, sign in, mobile burger + menu sheet       |
+| `hero.tsx`        | Trust row, headline, subhead, CTA                               |
+| `stats.tsx`       | Four counting metrics                                           |
+
+The page also renders `BackgroundVideo` and the header's `BrandMark` from `components/brand/`.
+
+## Auth layout
+
+Sign-in, sign-up, verify email, forgot password, reset password and onboarding share one layout, `app/(auth)/layout.tsx` (the shadcn `login-02` block, adapted), on the product surface.
+
+- **Two columns from `lg` (64 rem):** left, the form column (`bg-background`, `text-foreground`, padding `p-6` / `md:p-10`); right, a `bg-ink` panel with `BackgroundVideo mode="lg-only"`. Below `lg` the panel is hidden and its video never mounts; with reduced motion the panel stays black. No poster: the panel is black until the video plays.
+- **Brand:** product `BrandMark` (`size="md"`) and the "MarshallDesk" wordmark as one link to `/`, top-left (centered below `md`).
+- **Form:** centered, `max-w-sm`. Each page renders only its form; links between auth pages use `<Link>` / `router.push`, so the layout and video stay mounted and the video doesn't restart.
+- **Form anatomy** (`components/auth/`): `AuthHeading` (centered `text-2xl` semibold title + one muted line), an optional `FormAlert`, `FieldGroup` of `Field`s (`FieldLabel`, `Input`, `FieldError` or a `FieldDescription` hint), the primary `SubmitButton` (full width; disabled with a `Spinner` while pending), secondary actions as `ghost` buttons, `FieldSeparator` "Or" above "Continue with Google" (`outline`, inline four-color "G"), and a centered `FieldDescription` link to the sibling page.
+- **Messages:** field errors under the field (`data-invalid` on `Field`; on the control, `aria-invalid` and `aria-describedby` pointing at the `FieldError` id `<input-id>-error`, or at the hint `<input-id>-hint` while there is no error; `describedBy()` in `field-a11y.ts` builds both). Request-level errors and confirmations go in `FormAlert` (`Alert`; errors are `destructive` with `CircleAlert` and `role="alert"`, confirmations `default` with `CircleCheck` and `role="status"`). Copy is one plain sentence; magic-link and password-reset confirmations never reveal whether an account exists.
+- **Sign-in banners:** `?error=google` shows "Google sign-in didn't finish. Try again."; any other `?error` value (Better Auth replaces the magic link's with its own code) shows "That sign-in link is invalid or has expired. Request a new one." The code itself is never shown. `?reset=1` confirms a new password.
+- **Kept-alive pages:** with `cacheComponents`, an auth page you navigate away from stays mounted, hidden. Forms clear passwords before navigating on success and reset values, errors and notices when hidden (`useResetOnHide`); a form that reads `?email` remounts when it changes. Log out (dashboard and onboarding's "Not you? Log out") loads `/auth/sign-in` as a fresh document (`useSignOut`).
+- **One-time codes:** `OtpInput`, an `Input` with `variant="otp"`, `inputMode="numeric"`, `autocomplete="one-time-code"`, `pattern="\d{6}"`. "Resend code" counts down 45 s from an end time, so it stays right after the page is hidden.
+- **Where the code went:** verify and reset show the address from `?email` in the description; reset adds "Use a different email". Verify links to "Start again" and "Already have an account? Sign in" (sign-up with an existing email lands there too, with no code sent).
+- **Onboarding** shows "Signed in as <email>. Not you? Log out" under Continue.
+- **Errors:** `app/(auth)/error.tsx` replaces the form with an `Empty` ("This page didn't load", "Try again" calling `retry()`, link back to sign in).
+- **Loading:** forms that read the URL stream in under `<Suspense>` with `AuthFormSkeleton`; session checks (`SignedInGate`, `OnboardingGate`) run in async components under `<Suspense>`, never at the layout's top level.
+
+| File (`components/auth/`)                                                                                                 | Role                                                                                           |
+| ------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| `sign-in-form.tsx`                                                                                                        | Password sign-in, magic link, Google; `?error=` and `?reset=1` banners                         |
+| `sign-up-form.tsx`                                                                                                        | Name, email, password, Google                                                                  |
+| `verify-email-form.tsx`                                                                                                   | Email code, resend with cooldown                                                               |
+| `forgot-password-form.tsx` / `reset-password-form.tsx`                                                                    | Request a reset code; code + new password                                                      |
+| `onboarding-form.tsx` / `onboarding-gate.tsx`                                                                             | Workspace name; server gate                                                                    |
+| `signed-in-gate.tsx`                                                                                                      | Sends a signed-in visitor of a public auth page onward                                         |
+| `auth-heading.tsx`, `form-alert.tsx`, `submit-button.tsx`, `otp-input.tsx`, `google-button.tsx`, `auth-form-skeleton.tsx` | Shared form parts                                                                              |
+| `schemas.ts`, `auth-errors.ts`, `use-resend-cooldown.ts`                                                                  | Zod schemas (the workspace name comes from `@marshal-desk/contract`), error copy, resend timer |
+| `field-a11y.ts`, `use-reset-on-hide.ts`, `use-sign-out.ts`                                                                | ARIA wiring for field messages, clearing hidden pages, sign-out + full reload                  |
 
 ## Voice
 
@@ -148,6 +198,6 @@ Add components with `pnpm dlx shadcn@latest add <name>` from `apps/web`; decline
 
 ## Assets
 
-- **Logo:** none yet; the brand disc shows a lucide `MessageCircle` glyph. Replace `brand-mark.tsx` when a real mark exists.
-- **Background video:** hosted externally on CloudFront (URL in `background-video.tsx`).
+- **Logo:** none yet; the brand disc shows a lucide `MessageCircle` glyph (`BrandGlyph`). Replace it in `components/brand/brand-mark.tsx` when a real mark exists.
+- **Background video:** hosted externally on CloudFront (URL in `components/brand/background-video.tsx`).
 - **Icons:** `lucide-react`, at the size the parent component sets.

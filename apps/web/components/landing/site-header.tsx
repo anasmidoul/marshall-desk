@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 
+import { BrandMark } from "@/components/brand/brand-mark";
 import { Button, buttonVariants } from "@/components/ui/button";
 import {
   NavigationMenu,
@@ -13,7 +14,6 @@ import {
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { cn } from "@/lib/utils";
 
-import { BrandMark } from "./brand-mark";
 import { navLinks, signIn } from "./content";
 
 export function SiteHeader() {

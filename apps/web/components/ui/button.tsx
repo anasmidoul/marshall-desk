@@ -38,6 +38,8 @@ const buttonVariants = cva(
         nav: "h-[clamp(44px,5.2vw,48px)] px-[clamp(16px,2vw,22px)] text-[clamp(13px,1.4vw,15px)] tracking-[-0.01em]",
         cta: "h-auto px-[clamp(22px,3vw,28px)] py-[clamp(11px,1.6vh,13px)] text-[clamp(13.5px,1.5vw,14.5px)]",
         "icon-nav": "size-12",
+        // Inline text action (a `link` inside a sentence or beside a label): no box.
+        inline: "h-auto gap-1 rounded-sm p-0 underline underline-offset-4",
       },
     },
     defaultVariants: {
