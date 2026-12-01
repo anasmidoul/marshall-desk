@@ -306,6 +306,9 @@ importers:
       '@types/react-dom':
         specifier: ^19
         version: 19.3.0(@types/react@19.3.0)
+      dotenv:
+        specifier: ^18.0.10
+        version: 18.0.10
       eslint:
         specifier: ^9
         version: 9.39.5(jiti@2.7.0)(supports-color@7.2.0)
@@ -331,6 +334,9 @@ importers:
   packages/contract:
     dependencies:
       '@orpc/contract':
+        specifier: 2.0.0-beta.53
+        version: 2.0.0-beta.53
+      '@orpc/openapi':
         specifier: 2.0.0-beta.53
         version: 2.0.0-beta.53
       zod:

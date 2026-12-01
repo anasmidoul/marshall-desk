@@ -1,10 +1,17 @@
-import { PrismaNeon } from "@prisma/adapter-neon";
-
-import { PrismaClient } from "../generated/prisma/client";
-
-/** Creates a Prisma client on Neon's WebSocket adapter, using the pooled connection string. */
-export function createPrismaClient(connectionString: string): PrismaClient {
-  return new PrismaClient({ adapter: new PrismaNeon({ connectionString }) });
-}
-
-export { PrismaClient };
+// Public entry point of @marshal-desk/db. It deliberately exposes no unscoped
+// PrismaClient: procedures get `createWorkspaceDb(workspaceId)` from oRPC
+// middleware, and the two functions in owner.ts cover the moments before a
+// workspace is known. Migrations, scripts and the auto-close cron use
+// `@marshal-desk/db/unscoped`, which apps/web may not import.
+export {
+  createWorkspaceDb,
+  WorkspaceScopeError,
+  type WorkspaceDb,
+} from "./scoped";
+export {
+  createWorkspaceForOwner,
+  findMembershipByUserId,
+  type Membership,
+} from "./owner";
+export type { Workspace, WorkspaceMember } from "../generated/prisma/client";
+export { WorkspaceRole } from "../generated/prisma/enums";

@@ -1,6 +1,9 @@
-// Prisma 7 schema for MarshallDesk. Models are added in milestone 1 (see PRD.md).
+// Prisma 7 schema for MarshallDesk (see PRD.md for the milestone each model belongs to).
 // Vector columns use Unsupported("vector(1536)"); the vector extension and HNSW
 // index are created in custom SQL migrations (see docs/TECH-STACK.md).
+//
+// Every model owned by a workspace must be registered in src/scoped.ts, or the
+// workspace-scoped client refuses to query it.
 
 generator client {
   provider = "prisma-client"
@@ -9,4 +12,40 @@ generator client {
 
 datasource db {
   provider = "postgresql"
+}
+
+enum WorkspaceRole {
+  owner
+
+  @@map("workspace_role")
+}
+
+model Workspace {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  name      String
+  /// Public, random identifier used by the embed URL. Not a secret, not an authorization token.
+  widgetKey String   @unique @map("widget_key")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  members WorkspaceMember[]
+
+  @@map("workspaces")
+}
+
+model WorkspaceMember {
+  id          String        @id @default(uuid(7)) @db.Uuid
+  workspaceId String        @map("workspace_id") @db.Uuid
+  /// Neon Auth user ID (neon_auth schema, not modelled here).
+  userId      String        @map("user_id")
+  role        WorkspaceRole
+  createdAt   DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  // v1: an owner belongs to exactly one workspace.
+  @@unique([userId])
+  @@unique([workspaceId, userId])
+  @@map("workspace_members")
 }
