@@ -166,6 +166,9 @@ importers:
 
   .:
     devDependencies:
+      '@neon/config':
+        specifier: ^1.14.8
+        version: 1.14.8
       '@types/node':
         specifier: ^24.19.2
         version: 24.19.2
@@ -1290,6 +1293,14 @@ packages:
         optional: true
       react-dom:
         optional: true
+
+  '@neon/config@1.14.8':
+    resolution: {integrity: sha512-ZV5fekwZylMAwVRgjoTPksueAcg5ngpWHt99jaeyYbi2pU+Y13tbWa4Pxeodt7CpWZW470/eqFHHODSQIy94dg==}
+    engines: {node: '>=20.19.0'}
+
+  '@neon/sdk@7.16.0':
+    resolution: {integrity: sha512-7qn5BNyNpXGwZiEWR5hElvv1z5lyoKKCcHWKVUu3TY83GYdUshSPa39Aodzio5tGo1bVC0uCS3bApXiZusR2cQ==}
+    engines: {node: '>=20.19.0'}
 
   '@neondatabase/serverless@1.2.1':
     resolution: {integrity: sha512-PI2JjuyEFE7oZDTkV/s6WP4KEceCwnjQHClfunhysuIATtvcVTBLdA4UgHTnJo7C0mkK+OZ6U7SV1NDnYa0HgA==}
@@ -5968,6 +5979,14 @@ snapshots:
       - svelte
       - vitest
       - vue
+
+  '@neon/config@1.14.8':
+    dependencies:
+      '@neon/sdk': 7.16.0
+      jiti: 2.7.0
+      zod: 4.6.7
+
+  '@neon/sdk@7.16.0': {}
 
   '@neondatabase/serverless@1.2.1': {}
 

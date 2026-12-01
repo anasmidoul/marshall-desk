@@ -15,7 +15,7 @@ const geistPixel = Geist_Pixel({
 });
 
 export const metadata: Metadata = {
-  title: "MarshalDesk: Stop Answering The Same Questions",
+  title: "MarshallDesk: Stop Answering The Same Questions",
   description:
     "One chat widget for your website. An agent answers your visitors from your own docs around the clock, and only hands you the conversations that need a person.",
 };

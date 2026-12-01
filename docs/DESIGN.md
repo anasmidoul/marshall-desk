@@ -1,6 +1,6 @@
-# MarshalDesk design system
+# MarshallDesk design system
 
-How MarshalDesk looks and how its UI is built. Tokens live in [`apps/web/app/globals.css`](../apps/web/app/globals.css); components live in [`apps/web/components/ui/`](../apps/web/components/ui/) (shadcn/ui) and [`apps/web/components/landing/`](../apps/web/components/landing/). Product behaviour is in [PRD.md](../PRD.md); technologies and versions are in [TECH-STACK.md](TECH-STACK.md).
+How MarshallDesk looks and how its UI is built. Tokens live in [`apps/web/app/globals.css`](../apps/web/app/globals.css); components live in [`apps/web/components/ui/`](../apps/web/components/ui/) (shadcn/ui) and [`apps/web/components/landing/`](../apps/web/components/landing/). Product behaviour is in [PRD.md](../PRD.md); technologies and versions are in [TECH-STACK.md](TECH-STACK.md).
 
 ## Principles
 
@@ -12,7 +12,7 @@ How MarshalDesk looks and how its UI is built. Tokens live in [`apps/web/app/glo
 
 ## Surfaces
 
-MarshalDesk has two visual surfaces that share fonts and primitives but not colors.
+MarshallDesk has two visual surfaces that share fonts and primitives but not colors.
 
 | Surface | Where | Look |
 | --- | --- | --- |
@@ -23,7 +23,7 @@ MarshalDesk has two visual surfaces that share fonts and primitives but not colo
 
 | Role | Font | Loaded via | Used for |
 | --- | --- | --- | --- |
-MarshalDesk uses the Geist family everywhere, self-hosted through `next/font/google`.
+MarshallDesk uses the Geist family everywhere, self-hosted through `next/font/google`.
 
 | Role | Font | Loaded in | Used for |
 | --- | --- | --- | --- |

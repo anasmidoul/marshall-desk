@@ -1,8 +1,8 @@
-# MarshalDesk — PRD v1
+# MarshallDesk — PRD v1
 
 Nov 24, 2026 · Status: Approved
 
-This is the product source of truth for MarshalDesk v1.
+This is the product source of truth for MarshallDesk v1.
 
 - Terms in **bold** are defined in [GLOSSARY.md](GLOSSARY.md).
 - The exact technologies, versions and configuration are in [docs/TECH-STACK.md](docs/TECH-STACK.md).
@@ -10,7 +10,7 @@ This is the product source of truth for MarshalDesk v1.
 
 ## TL;DR
 
-MarshalDesk v1 is an Intercom-style support tool: a business embeds one chat widget on its websites, and its visitors get answers from an agent grounded only in that business's own knowledge, with the owner taking over when the agent can't help. v1 is a fully working showcase product: anyone can sign up for free, nothing is billed. It is done when the widget runs on a demo site, the agent answers from uploaded PDFs, Markdown, TXT and text sources, off-topic messages are declined, and the owner can pick up any conversation from the dashboard in real time.
+MarshallDesk v1 is an Intercom-style support tool: a business embeds one chat widget on its websites, and its visitors get answers from an agent grounded only in that business's own knowledge, with the owner taking over when the agent can't help. v1 is a fully working showcase product: anyone can sign up for free, nothing is billed. It is done when the widget runs on a demo site, the agent answers from uploaded PDFs, Markdown, TXT and text sources, off-topic messages are declined, and the owner can pick up any conversation from the dashboard in real time.
 
 ## Problem
 
@@ -138,12 +138,14 @@ stateDiagram-v2
 
 ### Sign-up and account
 
-- Sign-in methods: email + password, a 6-digit email code, and Google.
+- Sign-in methods: email + password, magic link, and Google.
+- Magic links sign in existing accounts only; they never create one. Requesting a link always shows the same generic confirmation: "If an account exists for that email, we've sent a sign-in link."
 - Email verification is required, by 6-digit code.
-- Auth emails go through Neon's shared sender (acceptable for this demo). If email codes ever stop working on it, the email-code sign-in method is dropped.
-- Google uses the owner's own OAuth credentials before deployment.
+- Password reset is by 6-digit code: the owner requests it with their email (the request step always shows a generic message), then enters the code and a new password.
+- Auth emails go through Neon's shared sender (acceptable for this demo). If verification or reset codes stop arriving through it, custom SMTP is added.
+- Google may create a new account; it supplies the owner's name and a verified email. Google uses the owner's own OAuth credentials before deployment.
 - The owner's name is required at sign-up.
-- After verification, one first-run step asks "What's your business called?"; the answer becomes the workspace name.
+- After sign-up and verification, one first-run step asks "What's your business called?"; the answer creates the workspace and becomes its name.
 - The owner sets their display first name and photo in settings. Without a photo, an avatar is generated from the name with DiceBear (`notionists` style, generated locally).
 
 ### Widget
@@ -269,7 +271,7 @@ flowchart LR
 
     subgraph Neon["Neon (aws-eu-central-1)"]
         Auth["Neon Auth"]
-        PG["Postgres 18 + pgvector"]
+        PG["Postgres 19 + pgvector"]
         Gateway["AI Gateway<br/>classify + answer"]
         Storage["Object Storage"]
         Functions["Functions<br/>ingest + auto-close"]
@@ -405,7 +407,7 @@ A small Vitest suite covers only what would fail silently: the conversation stat
 | Poor PDF parsing | Bad chunks mean bad answers | Failed status with a reason; test with table-heavy PDFs; scanned PDFs fail explicitly |
 | Pre-release dependency | oRPC v2 is in beta | Pinned version; v2 docs at orpc.dev |
 | Agent pipeline exceeds 60 s | Reply cut off mid-answer | Batched publishing, timeouts on model calls, handoff on failure |
-| Neon shared email sender limits | Unpublished rate limits; development-grade | Acceptable for a demo; switch to custom SMTP if needed |
+| Neon shared email sender limits | Unpublished rate limits; development-grade. Verification codes, reset codes and magic links all depend on it | Acceptable for a demo; switch to custom SMTP if codes or links stop arriving |
 | Self-hosted PartyKit | Hosted platform shut down Oct 2026; Durable Object config is manual | Follow the cloudflare/partykit docs; config in `wrangler.jsonc` |
 
 ## Left open on purpose
