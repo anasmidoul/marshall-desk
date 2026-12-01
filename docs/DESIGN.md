@@ -188,6 +188,30 @@ Sign-in, sign-up, verify email, forgot password, reset password and onboarding s
 | `schemas.ts`, `auth-errors.ts`, `use-resend-cooldown.ts`                                                                  | Zod schemas (the workspace name comes from `@marshal-desk/contract`), error copy, resend timer |
 | `field-a11y.ts`, `use-reset-on-hide.ts`, `use-sign-out.ts`                                                                | ARIA wiring for field messages, clearing hidden pages, sign-out + full reload                  |
 
+## Dashboard shell
+
+The owner's dashboard (`app/dashboard/`) is the shadcn sidebar layout on the product surface: base-nova neutral, light, no theme toggle.
+
+- **Layout** (`app/dashboard/layout.tsx`): `TooltipProvider` → `SidebarProvider` → `AppSidebar collapsible="icon"` + `SidebarInset` (header, then the page). The session gate (`requireDashboardUser()`) and the `sidebar_state` cookie are read in an async component under `<Suspense>`; the fallback, `DashboardShellSkeleton`, is the static shell.
+- **Sidebar:** 16 rem expanded; collapses to a 3 rem icon rail on desktop (trigger button or Cmd/Ctrl+B) and becomes an off-canvas sheet below 768 px. The collapsed state is saved in the `sidebar_state` cookie and restored on reload. Nav items show tooltips only in the icon rail.
+- **Header of the sidebar:** product `BrandMark` (`size="sm"`, links to `/dashboard`) and the "MarshallDesk" wordmark; only the mark stays in the icon rail, centered on the nav icons' axis.
+- **Navigation:** Home (`/dashboard`, `HouseIcon`) and Inbox (`/dashboard/inbox`, `InboxIcon`), defined once in `components/dashboard/nav-items.ts`. Home is active only on `/dashboard` exactly; other items also match their sub-paths. Tapping an item closes the mobile sheet.
+- **User menu (footer):** avatar with initials (up to two from the name, else the email's first letter), name and email; the menu holds only "Log out". It stays open while signing out (spinner on the item); a failure shows as a `FormAlert` in the menu and the owner stays put.
+- **Page header:** 48 px; sidebar trigger, vertical separator, the active item's title.
+- **Pages:** content padded `p-4` / `lg:p-6`. Empty and placeholder states use `Empty` (`components/ui/empty.tsx`, no border) with an icon `EmptyMedia`, a short title and one honest line about what comes next. Each page runs `requireDashboardUser()` itself in an async component under `<Suspense>`: the layout's gate doesn't stop the page segment from rendering.
+- **Errors:** `app/dashboard/error.tsx` renders inside the shell (sidebar and header stay): an `Empty` with "This page didn't load" and "Try again", which resets failed TanStack queries and calls `retry()`. A `useSuspenseQuery` that fails lands here.
+- **Not found:** `app/not-found.tsx` covers every unmatched URL: brand link top-left, an `Empty` with "Page not found", "Go to your dashboard" (`default`) and "Back to home" (`outline`).
+
+| File (`components/dashboard/`) | Role                                               |
+| ------------------------------ | -------------------------------------------------- |
+| `app-sidebar.tsx`              | Sidebar: brand header, navigation, user menu       |
+| `nav-items.ts`                 | Nav items, active matching, page titles            |
+| `nav-main.tsx`                 | Nav links with active state and icon-rail tooltips |
+| `nav-user.tsx`                 | Footer user menu and sign-out                      |
+| `site-header.tsx`              | Page header inside `SidebarInset`                  |
+| `dashboard-shell-skeleton.tsx` | Suspense fallback shaped like the shell            |
+| `workspace-home.tsx`           | Home: workspace name and setup placeholder         |
+
 ## Voice
 
 - Short, concrete, second person: "Add one widget to your site."
