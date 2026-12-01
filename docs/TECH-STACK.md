@@ -1,0 +1,104 @@
+# MarshalDesk tech stack
+
+The single reference for which technologies MarshalDesk uses, at which versions, and how they are configured. Product scope and architecture decisions live in [PRD.md](../PRD.md); the reasons behind major choices live in [adr/](adr/).
+
+Versions were checked against the npm registry on 2026-11-24. "Pinned" means install that exact version or tag explicitly, because the default `latest` tag would install something else.
+
+## Runtime and tooling
+
+| Concern | Choice | Notes |
+| --- | --- | --- |
+| Node.js | 24 | Matches Neon Functions (Node 24); AI SDK v7 requires Node 22 or later |
+| Package manager | pnpm workspaces | No Turborepo |
+| Language | TypeScript, strict mode | |
+| Validation | Zod 4 | Every trust boundary: oRPC contracts, forms, env vars, PartyKit messages |
+| Lint and format | ESLint + Prettier | `next lint` was removed in Next.js 16; run ESLint directly. No Biome |
+| Tests | Vitest | Only the conversation state machine and workspace isolation |
+
+## Web app
+
+| Concern | Choice | Notes |
+| --- | --- | --- |
+| Framework | Next.js 16 (16.4.x), App Router | No `src/` directory. Turbopack is the default bundler. `middleware.ts` is now `proxy.ts`; `params`, `cookies()` and `headers()` are async |
+| UI | React 19.2, Tailwind CSS v4, shadcn/ui (CLI) | |
+| Fonts | Geist, Geist Pixel, Geist Mono via `next/font/google` | Self-hosted at build time; no external font requests. See [DESIGN.md](DESIGN.md) typography |
+| Forms | React Hook Form + Zod | |
+| Markdown | Streamdown 2.8.x | Renders streamed agent replies and owner messages. Needs `@source "../node_modules/streamdown/dist/*.js";` in the main CSS file |
+| Server state | TanStack Query 5 (5.108.x) | Server Components prefetch with `queryClient.query(...)` + `HydrationBoundary`; clients use `useQuery` / `useSuspenseQuery` / `useMutation`. See the "Advanced Server Rendering" guide |
+| API | oRPC v2, **pinned to the `beta` tag** (2.0.0-beta.x) | Contract-first (`@orpc/contract` → `implement`). `RPCHandler` at `/api/rpc`, `OpenAPIHandler` at `/api/v1`, spec at `/api/v1/openapi.json`. TanStack Query via `@orpc/tanstack-query`. Use the v2 docs at orpc.dev, not v1.orpc.dev; v2 says not to use `server-only` in the server-client file |
+| Widget loader | Plain TypeScript, its own tiny bundle | Served as `/widget.js`; injects the iframe for `/embed/[widgetKey]` |
+| Avatars | `@dicebear/core` 9 + `@dicebear/notionists` 9 | Generated locally, no external requests. Keep core on 9: the style packages are still on 9 and core 10 breaks their peer range |
+| Geolocation | `@vercel/functions` `geolocation()` | Returns `country`, `city`, `countryRegion` and more. Its `region` field is Vercel's data center, not the visitor's. No timezone: the widget reports it |
+
+## Data
+
+| Concern | Choice | Notes |
+| --- | --- | --- |
+| Database | Neon Postgres 18 + pgvector | Region `aws-eu-central-1` (Frankfurt), fixed at project creation |
+| ORM | Prisma 7, **pinned to 7.10.1** (`prisma`, `@prisma/client`, `@prisma/adapter-neon`) | npm's `latest` for `prisma` points at the 8.0 RC, a different ORM. Prisma 7.10 names its config `prisma7.config.ts`. Lives in `packages/db` |
+| Driver | `PrismaNeon` (WebSocket) adapter with the pooled `DATABASE_URL` | Not `PrismaNeonHttp`, which cannot run transactions |
+| Migrations | Prisma Migrate over the direct (unpooled) URL | Custom SQL via `prisma migrate dev --create-only` for the `vector` extension and HNSW index |
+| Vectors | `Unsupported("vector(1536)")` + TypedSQL (`$queryRawTyped`) | Chunk inserts and similarity search; every TypedSQL query takes the workspace ID |
+| Isolation | Workspace-scoped Prisma client (client extension) handed out by oRPC middleware | No RLS, no Neon Data API |
+| Database roles | One application role (Next.js and Neon Functions); Neon owner role for migrations only | |
+
+## Neon services
+
+Declared in `neon.ts` and applied with `neon deploy`. Branches: development and production.
+
+| Service | Use |
+| --- | --- |
+| Neon Auth (Managed Better Auth, `@neon/auth`) | Owner sign-in: email + password, 6-digit email code, Google. Email verification by code. Shared Neon email sender. Own Google OAuth credentials before deploy |
+| Object Storage | Knowledge files, text sources (`.txt`), attachments, avatars. Private bucket with signed URLs; avatars public |
+| Functions | Ingestion on `storage_object_created` (idempotent: deliveries can repeat); hourly cron for auto-close |
+| AI Gateway | Classifier and answer models |
+| Data API | **Off** |
+
+## AI
+
+| Concern | Choice | Notes |
+| --- | --- | --- |
+| SDK | Vercel AI SDK 7 (`ai` 7.x) | v7 renames: `fullStream` → `stream`, `system` → `instructions`, `experimental_output` → `output`, `onFinish` → `onEnd` |
+| Chat provider | `@neon/ai-sdk-provider` 1.6.x | Claims AI SDK v7 support but depends on v6-era provider packages; verify first in milestone 4. Fallback: `@ai-sdk/openai-compatible` pointed at the gateway's OpenAI-compatible endpoint |
+| Models | Classifier and answer models chosen during implementation | Both must accept images |
+| Embeddings | OpenAI `text-embedding-3-small` (1536 dims) via `@ai-sdk/openai` | Called directly, not through the gateway ([ADR 0004](adr/0004-openai-embeddings-outside-the-ai-gateway.md)). Ingestion and the agent pipeline must use the same model |
+| PDF parsing | `unpdf` | No OCR |
+
+## Realtime
+
+| Concern | Choice | Notes |
+| --- | --- | --- |
+| Server | `partyserver` on Cloudflare Workers + Durable Objects | Deployed with `wrangler`; config in `apps/realtime/wrangler.jsonc` (`nodejs_compat`, Durable Object bindings and migrations written by hand) |
+| Client | `partysocket` | |
+| Docs | https://github.com/cloudflare/partykit | docs.partykit.io covers the shut-down hosted platform; its `partykit/server` API no longer applies |
+
+## Hosting
+
+| Concern | Choice | Notes |
+| --- | --- | --- |
+| Web app | Vercel, functions pinned to `fra1` | API route `maxDuration` 60 s; the agent pipeline runs in Next.js `after()`, which shares that limit |
+| Realtime | Cloudflare (own account) | |
+| Data, auth, storage, functions, AI gateway | Neon, `aws-eu-central-1` | |
+| Observability | Platform logs only | No Sentry or analytics |
+
+## Secrets
+
+Kept in each platform's environment settings, never in the repo:
+
+- Neon database URLs (pooled for runtime, direct for migrations)
+- Neon Auth configuration and Google OAuth credentials
+- Neon AI Gateway token and base URL
+- OpenAI API key
+- Visitor JWT signing secret (shared by Next.js and PartyKit)
+- PartyKit publish secret (shared by Next.js, Neon Functions and PartyKit)
+- Object storage credentials
+
+## Not yet decided
+
+- Classifier and answer models.
+- DOCX support.
+- Chunk size and overlap; the similarity threshold value.
+- JWT library for minting and verifying visitor JWTs.
+- Build tool for the widget loader bundle.
+- CI (whether type checks, lint and tests run automatically).
+- Production domain names for the dashboard, API and `widget.js`.
