@@ -1,19 +1,20 @@
-/** The `{ error }` half of a Better Auth client result. */
+import { isAuthError } from "@neon/auth/next";
+
+import { GENERIC_ERROR, NETWORK_ERROR } from "@/lib/errors";
+
+/** A failed Neon Auth call: the raw Better Auth `code` and HTTP `status` (0 when no response). */
 export type AuthError = {
   code?: string | undefined;
-  status?: number | undefined;
-  message?: string | undefined;
+  status: number;
 };
 
-export const NETWORK_ERROR =
-  "We couldn't reach MarshallDesk. Check your connection and try again.";
-export const GENERIC_ERROR = "Something went wrong. Try again in a moment.";
-export const RATE_LIMITED = "Too many requests. Wait a minute, then try again.";
+const RATE_LIMITED = "Too many requests. Wait a minute, then try again.";
 
 const MESSAGES: Record<string, string> = {
   INVALID_EMAIL_OR_PASSWORD: "Incorrect email or password.",
-  INVALID_EMAIL: "Enter a valid email address.",
+  // Same wording as above on purpose: don't reveal which of the two was wrong.
   INVALID_PASSWORD: "Incorrect email or password.",
+  INVALID_EMAIL: "Enter a valid email address.",
   PASSWORD_TOO_SHORT: "Use at least 8 characters.",
   PASSWORD_TOO_LONG: "Use at most 128 characters.",
   INVALID_OTP: "That code isn't right. Check it and try again.",
@@ -29,60 +30,43 @@ export const OTP_ERRORS = new Set([
 ]);
 
 /** True when the request never got a usable answer: offline, 5xx, or rate limited. */
-export function isTransportFailure(error: AuthError) {
-  const status = error.status ?? 0;
+export function isTransportFailure({ status }: AuthError) {
   return status === 0 || status === 429 || status >= 500;
 }
 
-/** A human-readable sentence for a Better Auth error. Never echoes server text. */
-export function authErrorMessage(error: AuthError) {
-  const status = error.status ?? 0;
+/** A human-readable sentence for a Neon Auth error. Never echoes server text. */
+export function authErrorMessage({ code, status }: AuthError) {
   if (status === 429) return RATE_LIMITED;
   if (status === 0) return NETWORK_ERROR;
-  if (error.code && error.code in MESSAGES) return MESSAGES[error.code];
-  return GENERIC_ERROR;
+  return (code && MESSAGES[code]) ?? GENERIC_ERROR;
 }
 
 /**
- * Reads a failure from the Neon Auth client. Non-OK responses are thrown as a
- * Supabase-style `AuthApiError` whose `.error` holds the raw Better Auth body
- * (`code`, and the HTTP `status`); a returned `{ error }` uses the Better Auth
- * shape directly. Anything else (offline, CORS) has no status.
+ * The Neon Auth client throws a Supabase-style `AuthError` for every non-OK
+ * response. Its top-level `code` is a lossy Supabase code (both password-length
+ * errors become "weak_password"), so read the raw Better Auth body it carries
+ * as `.error` instead. Anything else thrown (offline, CORS) has no response.
  */
 function toAuthError(failure: unknown): AuthError {
-  if (typeof failure !== "object" || failure === null) return { status: 0 };
-  const outer = failure as {
-    status?: unknown;
-    code?: unknown;
-    error?: unknown;
+  if (!isAuthError(failure)) return { status: 0 };
+  const raw = (failure as { error?: { code?: unknown; status?: unknown } })
+    .error;
+  return {
+    code: typeof raw?.code === "string" ? raw.code : undefined,
+    status:
+      typeof raw?.status === "number" ? raw.status : (failure.status ?? 0),
   };
-  const inner =
-    typeof outer.error === "object" && outer.error !== null
-      ? (outer.error as { status?: unknown; code?: unknown })
-      : {};
-  const status = [inner.status, outer.status].find(
-    (value): value is number => typeof value === "number",
-  );
-  const code = [inner.code, outer.code].find(
-    (value): value is string => typeof value === "string",
-  );
-  return { status: status ?? 0, code };
 }
 
-/**
- * Runs a Neon Auth client call and returns its failure, if any, as an
- * `AuthError`, whether the client returned it or threw it.
- */
+/** Runs a Neon Auth client call and returns its failure, if any. */
 export async function callAuth(
-  call: () => Promise<{ error?: unknown } | unknown>,
+  call: () => Promise<unknown>,
 ): Promise<{ error: AuthError | null }> {
   try {
-    const result = await call();
-    const error =
-      typeof result === "object" && result !== null && "error" in result
-        ? result.error
-        : null;
-    return { error: error ? toAuthError(error) : null };
+    const result = (await call()) as { error?: unknown } | null | undefined;
+    // The client throws rather than returning `{ error }`; fail closed if it ever does.
+    if (result?.error) throw result.error;
+    return { error: null };
   } catch (failure) {
     return { error: toAuthError(failure) };
   }

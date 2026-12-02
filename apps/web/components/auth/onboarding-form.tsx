@@ -17,9 +17,9 @@ import {
   FieldLabel,
 } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { GENERIC_ERROR, NETWORK_ERROR } from "@/lib/errors";
 import { orpc } from "@/lib/orpc/client";
 
-import { GENERIC_ERROR, NETWORK_ERROR } from "./auth-errors";
 import { AuthHeading } from "./auth-heading";
 import { describedBy } from "./field-a11y";
 import { FormAlert } from "./form-alert";
