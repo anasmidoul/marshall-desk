@@ -81,7 +81,7 @@ function ForgotPasswordFields({ defaultEmail }: { defaultEmail: string }) {
       onSubmit={form.handleSubmit(onSubmit)}
       className="flex flex-col gap-6"
     >
-      <FieldGroup>
+      <FieldGroup variant="auth">
         <AuthHeading
           title="Reset your password"
           description="Enter your email and we'll send you a 6-digit code."
@@ -90,6 +90,7 @@ function ForgotPasswordFields({ defaultEmail }: { defaultEmail: string }) {
         <Field data-invalid={!!errors.email || undefined}>
           <FieldLabel htmlFor="forgot-email">Email</FieldLabel>
           <Input
+            variant="form"
             id="forgot-email"
             type="email"
             autoComplete="email"

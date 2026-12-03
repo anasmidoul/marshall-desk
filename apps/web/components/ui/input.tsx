@@ -9,6 +9,8 @@ const inputVariants = cva(
     variants: {
       variant: {
         default: "",
+        // Auth forms: pairs with `Button size="form"`.
+        form: "h-10 px-3",
       },
     },
     defaultVariants: {
