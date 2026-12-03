@@ -4,7 +4,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useState, useTransition } from "react";
-import { useForm } from "react-hook-form";
+import { Controller, useForm } from "react-hook-form";
 import type { z } from "zod";
 
 import { Button } from "@/components/ui/button";
@@ -156,11 +156,17 @@ function VerifyEmailFields({ knownEmail }: { knownEmail: string | null }) {
         )}
         <Field data-invalid={!!errors.otp || undefined}>
           <FieldLabel htmlFor="verify-otp">Verification code</FieldLabel>
-          <OtpInput
-            id="verify-otp"
-            autoFocus={!!knownEmail}
-            {...describedBy("verify-otp", errors.otp)}
-            {...form.register("otp")}
+          <Controller
+            control={form.control}
+            name="otp"
+            render={({ field }) => (
+              <OtpInput
+                id="verify-otp"
+                autoFocus={!!knownEmail}
+                {...describedBy("verify-otp", errors.otp)}
+                {...field}
+              />
+            )}
           />
           <FieldError id="verify-otp-error" errors={[errors.otp]} />
         </Field>

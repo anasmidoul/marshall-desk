@@ -1,6 +1,13 @@
 "use client";
 
-import { EllipsisVerticalIcon, LogOutIcon } from "lucide-react";
+import {
+  EllipsisVerticalIcon,
+  LogOutIcon,
+  MonitorIcon,
+  MoonIcon,
+  SunIcon,
+} from "lucide-react";
+import { useTheme } from "next-themes";
 
 import { FormAlert } from "@/components/auth/form-alert";
 import { useSignOut } from "@/components/auth/use-sign-out";
@@ -11,7 +18,12 @@ import {
   DropdownMenuGroup,
   DropdownMenuItem,
   DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
   DropdownMenuSeparator,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import {
@@ -45,12 +57,47 @@ function UserIdentity({ user }: { user: DashboardUser }) {
         <AvatarFallback>{getInitials(user)}</AvatarFallback>
       </Avatar>
       <div className="grid flex-1 text-left text-sm leading-tight">
-        <span className="truncate font-medium">{user.name || user.email}</span>
-        <span className="truncate text-xs text-muted-foreground">
+        <span className="truncate font-medium text-foreground">
+          {user.name || user.email}
+        </span>
+        <span className="truncate text-xs text-foreground/70">
           {user.email}
         </span>
       </div>
     </>
+  );
+}
+
+const THEMES = [
+  { value: "light", label: "Light", icon: SunIcon },
+  { value: "dark", label: "Dark", icon: MoonIcon },
+  { value: "system", label: "System", icon: MonitorIcon },
+] as const;
+
+function ThemeMenu() {
+  const { theme, setTheme } = useTheme();
+  const ActiveIcon =
+    theme === "dark" ? MoonIcon : theme === "light" ? SunIcon : MonitorIcon;
+  return (
+    <DropdownMenuSub>
+      <DropdownMenuSubTrigger>
+        <ActiveIcon />
+        Theme
+      </DropdownMenuSubTrigger>
+      <DropdownMenuSubContent>
+        <DropdownMenuRadioGroup
+          value={theme ?? "system"}
+          onValueChange={setTheme}
+        >
+          {THEMES.map(({ value, label, icon: Icon }) => (
+            <DropdownMenuRadioItem key={value} value={value}>
+              <Icon />
+              {label}
+            </DropdownMenuRadioItem>
+          ))}
+        </DropdownMenuRadioGroup>
+      </DropdownMenuSubContent>
+    </DropdownMenuSub>
   );
 }
 
@@ -82,6 +129,10 @@ export function NavUser({ user }: { user: DashboardUser }) {
                   <UserIdentity user={user} />
                 </div>
               </DropdownMenuLabel>
+            </DropdownMenuGroup>
+            <DropdownMenuSeparator />
+            <DropdownMenuGroup>
+              <ThemeMenu />
             </DropdownMenuGroup>
             <DropdownMenuSeparator />
             <DropdownMenuGroup>

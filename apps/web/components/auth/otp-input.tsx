@@ -1,19 +1,51 @@
-import type { ComponentProps } from "react";
+"use client";
 
-import { Input } from "@/components/ui/input";
+import { REGEXP_ONLY_DIGITS } from "input-otp";
+import type { Ref } from "react";
 
-/** Six-digit one-time code field: numeric keyboard, OS code autofill, spaced digits. */
-export function OtpInput(props: ComponentProps<typeof Input>) {
+import {
+  InputOTP,
+  InputOTPGroup,
+  InputOTPSeparator,
+  InputOTPSlot,
+} from "@/components/ui/input-otp";
+
+type OtpInputProps = {
+  id: string;
+  name: string;
+  value: string;
+  onChange: (value: string) => void;
+  onBlur: () => void;
+  ref?: Ref<HTMLInputElement>;
+  autoFocus?: boolean;
+  disabled?: boolean;
+  "aria-invalid"?: boolean;
+  "aria-describedby"?: string;
+};
+
+/**
+ * The six-digit one-time code: shadcn's InputOTP (3 + 3 slots), digits only,
+ * numeric keyboard and OS code autofill. A pasted "123 456" keeps its digits.
+ * Use through react-hook-form's `Controller` (it reports a string, not an event).
+ */
+export function OtpInput({ "aria-invalid": invalid, ...props }: OtpInputProps) {
+  const slots = (indexes: number[]) =>
+    indexes.map((index) => (
+      <InputOTPSlot key={index} index={index} aria-invalid={invalid} />
+    ));
   return (
-    <Input
-      type="text"
-      variant="otp"
+    <InputOTP
+      maxLength={6}
+      pattern={REGEXP_ONLY_DIGITS}
       inputMode="numeric"
       autoComplete="one-time-code"
-      pattern="\d{6}"
-      maxLength={6}
-      placeholder="123456"
+      pasteTransformer={(text) => text.replace(/\D/g, "")}
+      aria-invalid={invalid}
       {...props}
-    />
+    >
+      <InputOTPGroup>{slots([0, 1, 2])}</InputOTPGroup>
+      <InputOTPSeparator />
+      <InputOTPGroup>{slots([3, 4, 5])}</InputOTPGroup>
+    </InputOTP>
   );
 }

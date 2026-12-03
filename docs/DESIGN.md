@@ -17,7 +17,7 @@ MarshallDesk has two visual surfaces that share fonts and primitives but not col
 | Surface       | Where                          | Look                                                                                                                   |
 | ------------- | ------------------------------ | ---------------------------------------------------------------------------------------------------------------------- |
 | **Marketing** | Landing page (`app/page.tsx`)  | Black, full-bleed video, white and charcoal pills, dot-matrix display type, soft white glow on the primary action      |
-| **Product**   | Dashboard, widget iframe, auth | shadcn `base-nova` neutral theme (light), semantic tokens; the widget is tinted by the workspace's chosen color preset |
+| **Product**   | Dashboard, widget iframe, auth | shadcn `base-nova` neutral theme, light and dark (`next-themes`), semantic tokens; the widget is tinted by the workspace's chosen color preset |
 
 ## Typography
 
@@ -127,7 +127,6 @@ The widget is tinted with one of eight presets the owner picks (PRD): blue, indi
 
 | Component                   | Variant / prop                     | Look                                         | Used for                                                                                                               |
 | --------------------------- | ---------------------------------- | -------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| `Input`                     | `variant="otp"`                    | Mono digits spaced `0.4em`                   | One-time code fields (`OtpInput`)                                                                                      |
 | `Button` / `buttonVariants` | `variant="link"` + `size="inline"` | Underlined link text with no box (`h-auto`, no padding) | Text actions inside a sentence or beside a label: "Forgot your password?", "Use a different email", "Not you? Log out" |
 
 Links that look like buttons use `cn(buttonVariants(...))` on Next.js `<Link>`: `cva` output is not merged, so without `cn` a base class such as `border-transparent` can override the variant's (`Button` merges through `cn` itself). Base UI composes with the `render` prop, not `asChild`.
@@ -170,7 +169,7 @@ Sign-in, sign-up, verify email, forgot password, reset password and onboarding s
 - **Messages:** field errors under the field (`data-invalid` on `Field`; on the control, `aria-invalid` and `aria-describedby` pointing at the `FieldError` id `<input-id>-error`, or at the hint `<input-id>-hint` while there is no error; `describedBy()` in `field-a11y.ts` builds both). Request-level errors and confirmations go in `FormAlert` (`Alert`; errors are `destructive` with `CircleAlert` and `role="alert"`, confirmations `default` with `CircleCheck` and `role="status"`). Copy is one plain sentence; magic-link and password-reset confirmations never reveal whether an account exists.
 - **Sign-in banners:** `?error=google` shows "Google sign-in didn't finish. Try again."; any other `?error` value (Better Auth replaces the magic link's with its own code) shows "That sign-in link is invalid or has expired. Request a new one." The code itself is never shown. `?reset=1` confirms a new password.
 - **Kept-alive pages:** with `cacheComponents`, an auth page you navigate away from stays mounted, hidden. Forms clear passwords before navigating on success and reset values, errors and notices when hidden (`useResetOnHide`); a form that reads `?email` remounts when it changes. Log out (dashboard and onboarding's "Not you? Log out") loads `/auth/sign-in` as a fresh document (`useSignOut`).
-- **One-time codes:** `OtpInput`, an `Input` with `variant="otp"`, `inputMode="numeric"`, `autocomplete="one-time-code"`, `pattern="\d{6}"`. "Resend code" counts down 45 s from an end time, so it stays right after the page is hidden.
+- **One-time codes:** `OtpInput`, shadcn's `InputOTP` (`components/ui/input-otp.tsx`) with two groups of three slots and a separator, digits only (`REGEXP_ONLY_DIGITS`), `autocomplete="one-time-code"`; a pasted code keeps only its digits. Forms bind it with react-hook-form's `Controller`; an error marks every slot `aria-invalid`. "Resend code" counts down 45 s from an end time, so it stays right after the page is hidden.
 - **Where the code went:** verify and reset show the address from `?email` in the description; reset adds "Use a different email". Verify links to "Start again" and "Already have an account? Sign in" (sign-up with an existing email lands there too, with no code sent).
 - **Onboarding** shows "Signed in as <email>. Not you? Log out" under Continue.
 - **Errors:** `app/(auth)/error.tsx` replaces the form with an `Empty` ("This page didn't load", "Try again" calling `retry()`, link back to sign in).
@@ -190,13 +189,15 @@ Sign-in, sign-up, verify email, forgot password, reset password and onboarding s
 
 ## Dashboard shell
 
-The owner's dashboard (`app/dashboard/`) is the shadcn sidebar layout on the product surface: base-nova neutral, light, no theme toggle.
+The owner's dashboard (`app/dashboard/`) is the shadcn sidebar layout on the product surface: base-nova neutral, light and dark.
+
+- **Theme:** `next-themes` (`components/theme-provider.tsx` in the root layout, `attribute="class"`, default `system`) toggles the `.dark` class, which switches the semantic tokens to their `.dark` values. The choice (Light, Dark, System) lives in the user menu and is saved in `localStorage`; auth pages follow it too. The landing page keeps its fixed dark brand look.
 
 - **Layout** (`app/dashboard/layout.tsx`): `TooltipProvider` → `SidebarProvider` → `AppSidebar collapsible="icon"` + `SidebarInset` (header, then the page). The session gate (`requireDashboardUser()`) and the `sidebar_state` cookie are read in an async component under `<Suspense>`; the fallback, `DashboardShellSkeleton`, is the static shell.
 - **Sidebar:** 16 rem expanded; collapses to a 3 rem icon rail on desktop (trigger button or Cmd/Ctrl+B) and becomes an off-canvas sheet below 768 px. The collapsed state is saved in the `sidebar_state` cookie and restored on reload. Nav items show tooltips only in the icon rail.
 - **Header of the sidebar:** product `BrandMark` (`size="sm"`, links to `/dashboard`) and the "MarshallDesk" wordmark; only the mark stays in the icon rail, centered on the nav icons' axis.
 - **Navigation:** Home (`/dashboard`, `HouseIcon`) and Inbox (`/dashboard/inbox`, `InboxIcon`), defined once in `components/dashboard/nav-items.ts`. Home is active only on `/dashboard` exactly; other items also match their sub-paths. Tapping an item closes the mobile sheet.
-- **User menu (footer):** avatar with initials (up to two from the name, else the email's first letter), name and email; the menu holds only "Log out". It stays open while signing out (spinner on the item); a failure shows as a `FormAlert` in the menu and the owner stays put.
+- **User menu (footer):** avatar with initials (up to two from the name, else the email's first letter), name and email in `foreground` (the email at 70% opacity); the menu holds a Theme submenu (Light, Dark, System) and "Log out". It stays open while signing out (spinner on the item); a failure shows as a `FormAlert` in the menu and the owner stays put.
 - **Page header:** 48 px; sidebar trigger, vertical separator, the active item's title.
 - **Pages:** content padded `p-4` / `lg:p-6`. Empty and placeholder states use `Empty` (`components/ui/empty.tsx`, no border) with an icon `EmptyMedia`, a short title and one honest line about what comes next. Each page runs `requireDashboardUser()` itself in an async component under `<Suspense>`: the layout's gate doesn't stop the page segment from rendering.
 - **Errors:** `app/dashboard/error.tsx` renders inside the shell (sidebar and header stay): an `Empty` with "This page didn't load" and "Try again", which resets failed TanStack queries and calls `retry()`. A `useSuspenseQuery` that fails lands here.

@@ -9,8 +9,6 @@ const inputVariants = cva(
     variants: {
       variant: {
         default: "",
-        // One-time codes: mono digits, spaced so each reads on its own.
-        otp: "font-mono tracking-[0.4em]",
       },
     },
     defaultVariants: {

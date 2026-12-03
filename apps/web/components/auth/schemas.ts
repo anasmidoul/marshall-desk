@@ -18,7 +18,12 @@ export const otpSchema = z
 
 export const signInSchema = z.object({
   email: emailSchema,
-  password: z.string().min(1, "Enter your password."),
+  // Every password is 8–128 characters (Neon Auth's limits), so anything else can't match.
+  password: z
+    .string()
+    .min(1, { message: "Enter your password.", abort: true })
+    .min(8, "Passwords are at least 8 characters.")
+    .max(128, "Passwords are at most 128 characters."),
 });
 
 export const signUpSchema = z.object({

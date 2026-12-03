@@ -24,6 +24,8 @@ Versions were checked against the npm registry on 2026-11-24. "Pinned" means ins
 | UI | React 19.2, Tailwind CSS v4, shadcn/ui (CLI) | |
 | Fonts | Geist, Geist Pixel, Geist Mono via `next/font/google` | Self-hosted at build time; no external font requests. See [DESIGN.md](DESIGN.md) typography |
 | Forms | React Hook Form + Zod | |
+| Theme | `next-themes` 0.4.x | Light, dark and system themes via the `.dark` class, per the shadcn dark-mode guide |
+| One-time code input | `input-otp` 1.5.x | Underlies shadcn's `InputOTP` (`components/ui/input-otp.tsx`) |
 | Markdown | Streamdown 2.8.x | Renders streamed agent replies and owner messages. Needs `@source "../node_modules/streamdown/dist/*.js";` in the main CSS file |
 | Server state | TanStack Query 5 (5.108.x) | Server Components prefetch with `queryClient.query(...)` + `HydrationBoundary`; clients use `useQuery` / `useSuspenseQuery` / `useMutation`. See the "Advanced Server Rendering" guide |
 | API | oRPC v2, **pinned to the `beta` tag** (2.0.0-beta.x) | Contract-first (`@orpc/contract` → `implement`). `packages/contract` also depends on `@orpc/openapi` for the `.route()` extension it imports. `RPCHandler` at `/api/rpc`, `OpenAPIHandler` at `/api/v1`, spec at `/api/v1/openapi.json`. TanStack Query via `@orpc/tanstack-query`. Use the v2 docs at orpc.dev, not v1.orpc.dev; v2 says not to use `server-only` in the server-client file |

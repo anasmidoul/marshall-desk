@@ -4,7 +4,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useState, useTransition } from "react";
-import { useForm, useWatch } from "react-hook-form";
+import { Controller, useForm, useWatch } from "react-hook-form";
 import type { z } from "zod";
 
 import { buttonVariants } from "@/components/ui/button";
@@ -139,11 +139,17 @@ function ResetPasswordFields({ knownEmail }: { knownEmail: string | null }) {
         )}
         <Field data-invalid={!!errors.otp || undefined}>
           <FieldLabel htmlFor="reset-otp">Code</FieldLabel>
-          <OtpInput
-            id="reset-otp"
-            autoFocus={!!knownEmail}
-            {...describedBy("reset-otp", errors.otp)}
-            {...form.register("otp")}
+          <Controller
+            control={form.control}
+            name="otp"
+            render={({ field }) => (
+              <OtpInput
+                id="reset-otp"
+                autoFocus={!!knownEmail}
+                {...describedBy("reset-otp", errors.otp)}
+                {...field}
+              />
+            )}
           />
           <FieldError id="reset-otp-error" errors={[errors.otp]} />
           {needsNewCode ? (
