@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { Geist_Pixel } from "next/font/google";
 
-import { BackgroundVideo } from "@/components/landing/background-video";
+import { BackgroundVideo } from "@/components/brand/background-video";
 import { stats } from "@/components/landing/content";
 import { Hero } from "@/components/landing/hero";
 import { SiteHeader } from "@/components/landing/site-header";

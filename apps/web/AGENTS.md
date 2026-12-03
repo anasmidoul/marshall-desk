@@ -15,13 +15,17 @@ Project-wide rules are in the root [AGENTS.md](../../AGENTS.md). This file cover
 ## Routes
 
 - App Router under `app/`, no `src/`.
+- `app/(auth)/`: the `/auth/*` pages (sign-up, sign-in, verification, reset) and `/onboarding`.
 - Dashboard under `app/dashboard/`; widget iframe under `app/embed/[widgetKey]/`.
-- oRPC handlers: `RPCHandler` in `app/api/rpc/[[...rest]]/route.ts`, `OpenAPIHandler` in `app/api/v1/[[...rest]]/route.ts`.
-- `middleware.ts` is `proxy.ts` in Next.js 16.
+- `app/api/auth/[...path]/route.ts` is the Neon Auth handler.
+- oRPC handlers: `RPCHandler` in `app/api/rpc/[[...rest]]/route.ts`, `OpenAPIHandler` in `app/api/v1/[[...rest]]/route.ts`. Both delegate to `server/handlers.ts`.
+- `server/` holds the oRPC router, middleware and handlers.
+- `proxy.ts` (Next.js 16's `middleware.ts`) is the Neon Auth middleware: it only redirects. Pages and procedures check the session themselves.
 
 ## Data flow
 
 - Prisma is touched only inside oRPC procedures, through the workspace-scoped client the middleware provides. Pages and components reach data through procedures.
+- Before a workspace is known, `server/` uses the two pre-workspace helpers of `@marshal-desk/db`: `findMembershipByUserId` (middleware) and `createWorkspaceForOwner` (onboarding). ESLint keeps them and `createWorkspaceDb` inside `server/` and `tests/`.
 - Server Components prefetch through oRPC's server-side client and pass data down with TanStack Query's `HydrationBoundary`.
 - Client components read with `useQuery` / `useSuspenseQuery` and write with `useMutation`, using `@orpc/tanstack-query` utilities.
 - PartyKit events update the TanStack Query cache directly.
@@ -40,4 +44,6 @@ The design system (tokens, type, motion, component variants) is in [docs/DESIGN.
 
 ## Checks
 
-`pnpm typecheck` here runs `next typegen` before `tsc`, so route types such as `LayoutProps` exist.
+- `pnpm typecheck` here runs `next typegen` before `tsc`, so route types such as `LayoutProps` exist.
+- `pnpm --filter @marshal-desk/web test` runs the isolation tests against the Development database: it needs `DATABASE_URL` in `.env.local`.
+- `next build` needs the `NEON_AUTH_*` variables set.
