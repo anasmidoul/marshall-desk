@@ -10,6 +10,9 @@ const buttonVariants = cva(
         default: "bg-primary text-primary-foreground hover:bg-primary/80",
         outline:
           "border-border bg-background hover:bg-muted hover:text-foreground aria-expanded:bg-muted aria-expanded:text-foreground dark:border-input dark:bg-input/30 dark:hover:bg-input/50",
+        // A bordered button that stays the color of the card it sits on.
+        "outline-card":
+          "border-border bg-card hover:bg-muted hover:text-foreground dark:border-input dark:hover:bg-muted/50",
         secondary:
           "bg-secondary text-secondary-foreground hover:bg-[color-mix(in_oklch,var(--secondary),var(--foreground)_5%)] aria-expanded:bg-secondary aria-expanded:text-secondary-foreground",
         ghost:
@@ -18,7 +21,7 @@ const buttonVariants = cva(
           "bg-destructive/10 text-destructive hover:bg-destructive/20 focus-visible:border-destructive/40 focus-visible:ring-destructive/20 dark:bg-destructive/20 dark:hover:bg-destructive/30 dark:focus-visible:ring-destructive/40",
         link: "text-primary underline-offset-4 hover:underline",
         // Marketing surface: white pill with a soft white glow (primary CTA on dark).
-        glow: "rounded-full bg-ink-foreground font-semibold text-ink shadow-glow duration-300 hover:-translate-y-0.5 hover:scale-[1.02] hover:shadow-glow-strong",
+        glow: "rounded-full bg-ink-foreground font-semibold text-ink shadow-glow transition-[box-shadow,scale] duration-150 ease-out-expo hover:shadow-glow-strong active:scale-[0.97]",
         // Marketing surface: dark pill (secondary actions, menu trigger). Turns white while its popup is open.
         pill: "rounded-full bg-pill text-pill-foreground shadow-nav hover:-translate-y-px hover:bg-pill-hover hover:text-ink-foreground data-popup-open:bg-ink-foreground data-popup-open:text-ink",
       },
@@ -38,6 +41,8 @@ const buttonVariants = cva(
         nav: "h-[clamp(44px,5.2vw,48px)] px-[clamp(16px,2vw,22px)] text-[clamp(13px,1.4vw,15px)] tracking-[-0.01em]",
         cta: "h-auto px-[clamp(22px,3vw,28px)] py-[clamp(11px,1.6vh,13px)] text-[clamp(13.5px,1.5vw,14.5px)]",
         "icon-nav": "size-12",
+        // Auth forms: a taller control.
+        form: "h-10 gap-2 px-4",
         // Inline text action (a `link` inside a sentence or beside a label): no box.
         inline: "h-auto gap-1 rounded-sm p-0 underline underline-offset-4",
       },

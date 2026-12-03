@@ -141,7 +141,7 @@ stateDiagram-v2
 - Sign-in methods: email + password, magic link, and Google.
 - Magic links sign in existing accounts only; they never create one. Requesting a link always shows the same generic confirmation: "If an account exists for that email, we've sent a sign-in link."
 - Email verification is required, by 6-digit code.
-- Password reset is by 6-digit code: the owner requests it with their email (the request step always shows a generic message), then enters the code and a new password.
+- Password reset is by 6-digit code: the owner requests it with their email (the request step always shows a generic message), enters the code, and on the next step chooses a new password.
 - Auth emails go through Neon's shared sender (acceptable for this demo). If verification or reset codes stop arriving through it, custom SMTP is added.
 - Google may create a new account; it supplies the owner's name and a verified email. Google uses the owner's own OAuth credentials before deployment.
 - The owner's name is required at sign-up.

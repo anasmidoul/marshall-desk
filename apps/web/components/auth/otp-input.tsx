@@ -36,6 +36,7 @@ export function OtpInput({ "aria-invalid": invalid, ...props }: OtpInputProps) {
   return (
     <InputOTP
       maxLength={6}
+      size="form"
       pattern={REGEXP_ONLY_DIGITS}
       inputMode="numeric"
       autoComplete="one-time-code"

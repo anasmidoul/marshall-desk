@@ -6,7 +6,7 @@ How MarshallDesk looks and how its UI is built. Tokens live in [`apps/web/app/gl
 
 1. **Build on the primitives.** Next.js, Tailwind CSS v4 and shadcn/ui (Base UI) are the foundation. Every interactive element starts as a shadcn component; when it needs a new look, add a **variant** to that component's `cva` definition in `components/ui/`. Page code passes variants, and uses `className` only for layout (position, spacing, width).
 2. **Tokens, never raw values.** Colors, shadows, easing and animations are theme tokens. Components reference token utilities (`bg-pill`, `shadow-glow`), never hex codes. The one exception is Google's four-color "G" in `components/auth/google-button.tsx`, which keeps Google's brand hex fills as their guidelines require.
-3. **One composition per screen.** The landing page is a single viewport: header, hero, stats over a video. No cards in the hero.
+3. **One composition per screen.** The landing page is a single viewport: header, hero, stats over a video. No cards in the hero (auth forms do sit in a card).
 4. **Honest copy.** Every claim on a page must be true of the product as specified in the PRD: no invented customers, logos or metrics. Use [GLOSSARY.md](../GLOSSARY.md) terms; in product UI the agent appears under its configured name, and the label "AI" is not used.
 5. **Motion that settles.** Elements arrive once, quickly, and then stay still. Everything respects `prefers-reduced-motion`.
 
@@ -17,7 +17,9 @@ MarshallDesk has two visual surfaces that share fonts and primitives but not col
 | Surface       | Where                          | Look                                                                                                                   |
 | ------------- | ------------------------------ | ---------------------------------------------------------------------------------------------------------------------- |
 | **Marketing** | Landing page (`app/page.tsx`)  | Black, full-bleed video, white and charcoal pills, dot-matrix display type, soft white glow on the primary action      |
-| **Product**   | Dashboard, widget iframe, auth | shadcn `base-nova` neutral theme, light and dark (`next-themes`), semantic tokens; the widget is tinted by the workspace's chosen color preset |
+| **Product**   | Dashboard, widget iframe, auth form column | shadcn `base-nova` neutral theme, light and dark (`next-themes`), semantic tokens; the widget is tinted by the workspace's chosen color preset |
+
+The auth layout joins the two: a product form column beside a marketing panel.
 
 ## Typography
 
@@ -28,7 +30,7 @@ MarshallDesk has two visual surfaces that share fonts and primitives but not col
 | Role    | Font                                                      | Loaded in    | Used for                                        |
 | ------- | --------------------------------------------------------- | ------------ | ----------------------------------------------- |
 | UI      | **Geist** 400 / 500 / 600 (`--font-sans`)                 | Root layout  | All interface text, body copy, buttons, numbers |
-| Display | **Geist Pixel** (`--font-display` → `--font-geist-pixel`) | Landing page | Headlines and stat glyphs only                  |
+| Display | **Geist Pixel** (`--font-display` → `--font-geist-pixel`, defined in `lib/fonts.ts`) | Landing page, auth layout | Marketing headlines and stat glyphs only |
 | Code    | **Geist Mono** (`--font-mono`)                            | Root layout  | Code, embed snippets                            |
 
 ### Marketing type scale
@@ -79,10 +81,13 @@ The widget is tinted with one of eight presets the owner picks (PRD): blue, indi
 | ---------------------- | --------------------------------------- | ----------------------------------------------- |
 | `shadow-nav`           | `0 4px 14px rgb(0 0 0 / 0.16)`          | Brand disc, nav pill, dark pills. Keep it soft. |
 | `shadow-sheet`         | `0 20px 60px rgb(0 0 0 / 0.45)`         | Mobile menu sheet                               |
+| `shadow-card`          | 1 px contact shadow + wide soft drop    | Auth card                                       |
 | `shadow-glow`          | white ring + 22 px and 44 px white blur | Primary CTA at rest                             |
 | `shadow-glow-strong`   | stronger version                        | Primary CTA on hover                            |
 | `text-shadow-headline` | `0 2px 28px rgb(0 0 0 / 0.4)`           | Headline legibility over bright video frames    |
 | `text-shadow-body`     | `0 1px 14px rgb(0 0 0 / 0.35)`          | Subhead legibility                              |
+
+`bg-dot-matrix` is a utility, not a token: a faint 14 px dot grid in `foreground` that fades from the center, behind the auth card.
 
 **Radius:** pills and discs are fully round; the mobile menu sheet is 28 px; product UI follows the shadcn scale (`--radius: 0.625rem`).
 
@@ -99,14 +104,13 @@ The widget is tinted with one of eight presets the owner picks (PRD): blue, indi
 | ----------------------- | --------------------------------------------- | ------------------------- |
 | `ease-out-expo`         | `cubic-bezier(0.22, 1, 0.36, 1)`              | Every entrance            |
 | `animate-slide-down`    | 0.7 s, from −18 px                            | Header                    |
-| `animate-reveal`        | 0.85 s, from 22 px down, 98% scale, 6 px blur | Trust row, subhead, stats |
-| `animate-reveal-pulse`  | 1 s, reveal that overshoots to 104%           | Primary CTA               |
+| `animate-reveal`        | 0.85 s, from 22 px down, 98% scale, 6 px blur | Trust row, subhead, CTA, stats |
 | `animate-headline-fade` | 0.85 s, from 14 px down                       | Each headline line        |
 | `animate-link-in`       | 0.4 s, from 8 px down                         | Mobile menu links         |
 
 - **Stagger** with inline `animationDelay`: trust 0.05 s → headline lines 0.12 s / 0.3 s → subhead 0.28 s → CTA 0.4 s → stats 0.5 s + 0.08 s each.
 - **Count-up:** stat values ease out (cubic) from 0 once, when the row first enters the viewport (25% visible); duration 1500 ms + 80 ms per item, start 480 ms + 90 ms per item.
-- **Hover:** small lifts only (−1 to −4 px, ≤ 4% scale).
+- **Hover:** small lifts only (−1 to −4 px, ≤ 4% scale). The primary CTA doesn't move or grow on hover: only its glow strengthens, and it presses to 97%.
 - **Reduced motion:** every entrance has `motion-reduce:animate-none`, and stats show their final values immediately.
 
 ## Components
@@ -128,6 +132,14 @@ The widget is tinted with one of eight presets the owner picks (PRD): blue, indi
 | Component                   | Variant / prop                     | Look                                         | Used for                                                                                                               |
 | --------------------------- | ---------------------------------- | -------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
 | `Button` / `buttonVariants` | `variant="link"` + `size="inline"` | Underlined link text with no box (`h-auto`, no padding) | Text actions inside a sentence or beside a label: "Forgot your password?", "Use a different email", "Not you? Log out" |
+
+| `Card`                      | `variant="auth"`                    | Standard card radius, roomy padding, `shadow-card`, one entrance   | The auth form                                                                                                          |
+| `Button`                    | `size="form"`                       | 40 px, standard radius                           | Every auth button                                                                                                      |
+| `Button`                    | `variant="outline-card"`             | Outline button filled with the card color    | "Continue with Google"                                                                                                 |
+| `Input`                     | `variant="form"`                    | 40 px, standard radius                           | Every auth text field                                                                                                  |
+| `InputOTP`                  | `size="form"`                        | Separate 40 px high boxes spanning the field width, `rounded-lg` like the buttons | One-time codes |
+| `InputGroup`                | `variant="form"`                     | 40 px field with an addon inside its edge    | Password fields with the show / hide button |
+| `FieldGroup`                | `variant="auth"`                     | Tighter gaps below 760 px of height          | Every auth form |
 
 Links that look like buttons use `cn(buttonVariants(...))` on Next.js `<Link>`: `cva` output is not merged, so without `cn` a base class such as `border-transparent` can override the variant's (`Button` merges through `cn` itself). Base UI composes with the `render` prop, not `asChild`.
 
@@ -154,36 +166,41 @@ Shared by the landing page, the auth layout and the dashboard.
 | `content.tsx`     | All landing copy: nav, trust row, headline, subhead, CTA, stats |
 | `site-header.tsx` | Brand mark, nav pill, sign in, mobile burger + menu sheet       |
 | `hero.tsx`        | Trust row, headline, subhead, CTA                               |
+| `trust-row.tsx`   | Avatars and trust pill (also on the auth panel)            |
 | `stats.tsx`       | Four counting metrics                                           |
 
 The page also renders `BackgroundVideo` and the header's `BrandMark` from `components/brand/`.
 
 ## Auth layout
 
-Sign-in, sign-up, verify email, forgot password, reset password and onboarding share one layout, `app/(auth)/layout.tsx` (the shadcn `login-02` block, adapted), on the product surface.
+Sign-in, sign-up, verify email, forgot password, reset password and onboarding share one layout, `app/(auth)/layout.tsx` (the shadcn `login-02` block, adapted).
 
-- **Two columns from `lg` (64 rem):** left, the form column (`bg-background`, `text-foreground`, padding `p-6` / `md:p-10`); right, a `bg-ink` panel with `BackgroundVideo mode="lg-only"`. Below `lg` the panel is hidden and its video never mounts; with reduced motion the panel stays black. No poster: the panel is black until the video plays.
+- **Two columns from `lg` (64 rem):** left, the form column on the product surface (`bg-background` with `bg-dot-matrix`, padding `p-4` / `sm:p-6` / `md:p-10`) holding the form in a `Card variant="auth"` (`max-w-md`); right, the marketing panel (`AuthShowcase`): inset 12 px, `rounded-xl`, `bg-ink` with `BackgroundVideo mode="lg-only"`. Below `lg` the panel is hidden and its video never mounts; with reduced motion it stays black behind its text. No poster.
+- **No page scroll:** the layout is exactly one viewport (`h-svh`). Below 760 px of height the spacing tightens; if a window is still too short for the form, only the form area scrolls.
+- **Panel content:** bottom left, padding 40 px: `TrustRow` with its own avatars and pill text, a two-line sentence-case Geist Pixel headline and one subline, the same on every auth page. No stats. Copy follows the Honest copy principle.
 - **Brand:** product `BrandMark` (`size="md"`) and the "MarshallDesk" wordmark as one link to `/`, top-left (centered below `md`).
-- **Form:** centered, `max-w-sm`. Each page renders only its form; links between auth pages use `<Link>` / `router.push`, so the layout and video stay mounted and the video doesn't restart.
-- **Form anatomy** (`components/auth/`): `AuthHeading` (centered `text-2xl` semibold title + one muted line), an optional `FormAlert`, `FieldGroup` of `Field`s (`FieldLabel`, `Input`, `FieldError` or a `FieldDescription` hint), the primary `SubmitButton` (full width; disabled with a `Spinner` while pending), secondary actions as `ghost` buttons, `FieldSeparator` "Or" above "Continue with Google" (`outline`, inline four-color "G"), and a centered `FieldDescription` link to the sibling page.
+- **Form:** centered in the card. Each page renders only its form; links between auth pages use `<Link>` / `router.push`, so the layout and video stay mounted and the video doesn't restart.
+- **Form anatomy** (`components/auth/`): `AuthHeading` (centered `text-2xl` semibold title + one muted line), an optional `FormAlert`, `FieldGroup` of `Field`s (every field has a placeholder; passwords use `PasswordInput`, with a show / hide button) (`FieldLabel`, `Input`, `FieldError` or a `FieldDescription` hint), the primary `SubmitButton` (full width; disabled with a `Spinner` while pending), secondary actions as `ghost` buttons, `FieldSeparator` "Or" above "Continue with Google" (`outline-card`, inline four-color "G"), and a centered `FieldDescription` link to the sibling page.
 - **Messages:** field errors under the field (`data-invalid` on `Field`; on the control, `aria-invalid` and `aria-describedby` pointing at the `FieldError` id `<input-id>-error`, or at the hint `<input-id>-hint` while there is no error; `describedBy()` in `field-a11y.ts` builds both). Request-level errors and confirmations go in `FormAlert` (`Alert`; errors are `destructive` with `CircleAlert` and `role="alert"`, confirmations `default` with `CircleCheck` and `role="status"`). Copy is one plain sentence; magic-link and password-reset confirmations never reveal whether an account exists.
 - **Sign-in banners:** `?error=google` shows "Google sign-in didn't finish. Try again."; any other `?error` value (Better Auth replaces the magic link's with its own code) shows "That sign-in link is invalid or has expired. Request a new one." The code itself is never shown. `?reset=1` confirms a new password.
 - **Kept-alive pages:** with `cacheComponents`, an auth page you navigate away from stays mounted, hidden. Forms clear passwords before navigating on success and reset values, errors and notices when hidden (`useResetOnHide`); a form that reads `?email` remounts when it changes. Log out (dashboard and onboarding's "Not you? Log out") loads `/auth/sign-in` as a fresh document (`useSignOut`).
 - **One-time codes:** `OtpInput`, shadcn's `InputOTP` (`components/ui/input-otp.tsx`) with two groups of three slots and a separator, digits only (`REGEXP_ONLY_DIGITS`), `autocomplete="one-time-code"`; a pasted code keeps only its digits. Forms bind it with react-hook-form's `Controller`; an error marks every slot `aria-invalid`. "Resend code" counts down 45 s from an end time, so it stays right after the page is hidden.
-- **Where the code went:** verify and reset show the address from `?email` in the description; reset adds "Use a different email". Verify links to "Start again" and "Already have an account? Sign in" (sign-up with an existing email lands there too, with no code sent).
+- **Where the code went:** verify and reset show the address from `?email` in the description; reset's code step adds "Use a different email". Verify links to "Start again" and "Already have an account? Sign in" (sign-up with an existing email lands there too, with no code sent).
+- **Password reset is three steps, one per screen:** email (`/auth/forgot-password`), code, then new password (both on `/auth/reset-password?email=`). The code step checks the code without using it up (`checkVerificationOtp`); the accepted code is held in memory only, and a code rejected at the last step returns to the code step. Without `?email`, reset password shows the email step.
 - **Onboarding** shows "Signed in as <email>. Not you? Log out" under Continue.
 - **Errors:** `app/(auth)/error.tsx` replaces the form with an `Empty` ("This page didn't load", "Try again" calling `retry()`, link back to sign in).
 - **Loading:** forms that read the URL stream in under `<Suspense>` with `AuthFormSkeleton`; session checks (`SignedInGate`, `OnboardingGate`) run in async components under `<Suspense>`, never at the layout's top level.
 
 | File (`components/auth/`)                                                                                                 | Role                                                                                           |
 | ------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| `showcase.tsx`                                                                                       | The marketing panel and its copy                                                     |
 | `sign-in-form.tsx`                                                                                                        | Password sign-in, magic link, Google; `?error=` and `?reset=1` banners                         |
 | `sign-up-form.tsx`                                                                                                        | Name, email, password, Google                                                                  |
 | `verify-email-form.tsx`                                                                                                   | Email code, resend with cooldown                                                               |
-| `forgot-password-form.tsx` / `reset-password-form.tsx`                                                                    | Request a reset code; code + new password                                                      |
+| `forgot-password-form.tsx` / `reset-password-form.tsx`                                                                    | Request a reset code; then `reset-code-step.tsx` and `new-password-step.tsx`                                                      |
 | `onboarding-form.tsx` / `onboarding-gate.tsx`                                                                             | Workspace name; server gate                                                                    |
 | `signed-in-gate.tsx`                                                                                                      | Sends a signed-in visitor of a public auth page onward                                         |
-| `auth-heading.tsx`, `form-alert.tsx`, `submit-button.tsx`, `otp-input.tsx`, `google-button.tsx`, `auth-form-skeleton.tsx` | Shared form parts                                                                              |
+| `auth-heading.tsx`, `password-input.tsx`, `form-alert.tsx`, `submit-button.tsx`, `otp-input.tsx`, `google-button.tsx`, `auth-form-skeleton.tsx` | Shared form parts                                                                              |
 | `schemas.ts`, `auth-errors.ts`, `use-resend-cooldown.ts`                                                                  | Zod schemas (the workspace name comes from `@marshal-desk/contract`), error copy, resend timer |
 | `field-a11y.ts`, `use-reset-on-hide.ts`, `use-sign-out.ts`                                                                | ARIA wiring for field messages, clearing hidden pages, sign-out + full reload                  |
 

@@ -43,7 +43,8 @@ export function GoogleButton({
   return (
     <Button
       type="button"
-      variant="outline"
+      variant="outline-card"
+      size="form"
       disabled={disabled || pending}
       aria-busy={pending || undefined}
       onClick={handleClick}

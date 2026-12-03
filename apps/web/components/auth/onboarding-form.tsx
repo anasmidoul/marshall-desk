@@ -86,7 +86,7 @@ export function OnboardingForm({ email }: { email: string }) {
       onSubmit={form.handleSubmit((values) => createWorkspace.mutate(values))}
       className="flex flex-col gap-6"
     >
-      <FieldGroup>
+      <FieldGroup variant="auth">
         <AuthHeading
           title="What's your business called?"
           description="We name your workspace and your agent after it."
@@ -100,6 +100,7 @@ export function OnboardingForm({ email }: { email: string }) {
         <Field data-invalid={!!errors.name || undefined}>
           <FieldLabel htmlFor="onboarding-name">Business name</FieldLabel>
           <Input
+            variant="form"
             id="onboarding-name"
             autoComplete="organization"
             maxLength={60}

@@ -12,6 +12,7 @@ export function SubmitButton({
   return (
     <Button
       type="submit"
+      size="form"
       disabled={pending}
       aria-busy={pending || undefined}
       {...props}

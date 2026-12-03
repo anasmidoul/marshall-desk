@@ -121,7 +121,7 @@ function VerifyEmailFields({ knownEmail }: { knownEmail: string | null }) {
       onSubmit={form.handleSubmit(onSubmit)}
       className="flex flex-col gap-6"
     >
-      <FieldGroup>
+      <FieldGroup variant="auth">
         <AuthHeading
           title="Check your email"
           description={
@@ -144,6 +144,7 @@ function VerifyEmailFields({ knownEmail }: { knownEmail: string | null }) {
           <Field data-invalid={!!errors.email || undefined}>
             <FieldLabel htmlFor="verify-email">Email</FieldLabel>
             <Input
+              variant="form"
               id="verify-email"
               type="email"
               autoComplete="email"
@@ -175,6 +176,7 @@ function VerifyEmailFields({ knownEmail }: { knownEmail: string | null }) {
           <Button
             type="button"
             variant="ghost"
+            size="form"
             disabled={pending || resending || cooldown.remaining > 0}
             aria-busy={resending || undefined}
             onClick={resend}

@@ -6,7 +6,7 @@ import { ResetPasswordForm } from "@/components/auth/reset-password-form";
 import { SignedInGate } from "@/components/auth/signed-in-gate";
 
 export const metadata: Metadata = {
-  title: "Choose a new password · MarshallDesk",
+  title: "Reset your password · MarshallDesk",
 };
 
 export default function ResetPasswordPage() {
@@ -15,7 +15,7 @@ export default function ResetPasswordPage() {
       <Suspense fallback={null}>
         <SignedInGate />
       </Suspense>
-      <Suspense fallback={<AuthFormSkeleton fields={3} />}>
+      <Suspense fallback={<AuthFormSkeleton fields={1} />}>
         <ResetPasswordForm />
       </Suspense>
     </>

@@ -43,10 +43,12 @@ export const verifyEmailSchema = z.object({
   otp: otpSchema,
 });
 
-export const resetPasswordSchema = z
+/** Password reset, step 2: the code. */
+export const resetCodeSchema = z.object({ otp: otpSchema });
+
+/** Password reset, step 3: the new password. */
+export const choosePasswordSchema = z
   .object({
-    email: emailSchema,
-    otp: otpSchema,
     password: newPasswordSchema,
     confirmPassword: z.string().min(1, "Repeat the new password."),
   })

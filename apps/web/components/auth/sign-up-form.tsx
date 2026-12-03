@@ -24,6 +24,7 @@ import { describedBy } from "./field-a11y";
 import { FormAlert } from "./form-alert";
 import { GoogleButton } from "./google-button";
 import { signUpSchema, withEmail } from "./schemas";
+import { PasswordInput } from "./password-input";
 import { SubmitButton } from "./submit-button";
 import { useResetOnHide } from "./use-reset-on-hide";
 
@@ -73,7 +74,7 @@ export function SignUpForm() {
       onSubmit={form.handleSubmit(onSubmit)}
       className="flex flex-col gap-6"
     >
-      <FieldGroup>
+      <FieldGroup variant="auth">
         <AuthHeading
           title="Create your account"
           description="Set up MarshallDesk for your business in a minute."
@@ -82,8 +83,10 @@ export function SignUpForm() {
         <Field data-invalid={!!errors.name || undefined}>
           <FieldLabel htmlFor="sign-up-name">Your name</FieldLabel>
           <Input
+            variant="form"
             id="sign-up-name"
             autoComplete="name"
+            placeholder="Your full name"
             maxLength={80}
             {...describedBy("sign-up-name", errors.name)}
             {...form.register("name")}
@@ -93,6 +96,7 @@ export function SignUpForm() {
         <Field data-invalid={!!errors.email || undefined}>
           <FieldLabel htmlFor="sign-up-email">Email</FieldLabel>
           <Input
+            variant="form"
             id="sign-up-email"
             type="email"
             autoComplete="email"
@@ -104,9 +108,9 @@ export function SignUpForm() {
         </Field>
         <Field data-invalid={!!errors.password || undefined}>
           <FieldLabel htmlFor="sign-up-password">Password</FieldLabel>
-          <Input
+          <PasswordInput
             id="sign-up-password"
-            type="password"
+            placeholder="Create a password"
             autoComplete="new-password"
             {...describedBy("sign-up-password", errors.password, {
               hint: true,

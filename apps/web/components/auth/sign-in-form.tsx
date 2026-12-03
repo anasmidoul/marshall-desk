@@ -26,6 +26,7 @@ import { describedBy } from "./field-a11y";
 import { FormAlert } from "./form-alert";
 import { GoogleButton } from "./google-button";
 import { absoluteUrl, signInSchema, withEmail } from "./schemas";
+import { PasswordInput } from "./password-input";
 import { SubmitButton } from "./submit-button";
 import { useResetOnHide } from "./use-reset-on-hide";
 
@@ -152,7 +153,7 @@ function SignInFields({
       onSubmit={form.handleSubmit(onSubmit)}
       className="flex flex-col gap-6"
     >
-      <FieldGroup>
+      <FieldGroup variant="auth">
         <AuthHeading
           title="Sign in to MarshallDesk"
           description="Enter your email below to sign in to your workspace."
@@ -170,6 +171,7 @@ function SignInFields({
         <Field data-invalid={!!errors.email || undefined}>
           <FieldLabel htmlFor="sign-in-email">Email</FieldLabel>
           <Input
+            variant="form"
             id="sign-in-email"
             type="email"
             autoComplete="email"
@@ -193,9 +195,9 @@ function SignInFields({
               Forgot your password?
             </Link>
           </div>
-          <Input
+          <PasswordInput
             id="sign-in-password"
-            type="password"
+            placeholder="Enter your password"
             autoComplete="current-password"
             {...describedBy("sign-in-password", errors.password)}
             {...form.register("password")}
@@ -209,6 +211,7 @@ function SignInFields({
           <Button
             type="button"
             variant="ghost"
+            size="form"
             disabled={busy}
             aria-busy={magicPending || undefined}
             onClick={sendMagicLink}

@@ -38,7 +38,9 @@ export default function AuthError({
         </EmptyDescription>
       </EmptyHeader>
       <EmptyContent>
-        <Button onClick={() => retry()}>Try again</Button>
+        <Button size="form" onClick={() => retry()}>
+          Try again
+        </Button>
         <EmptyDescription>
           <Link href="/auth/sign-in">Back to sign in</Link>
         </EmptyDescription>
