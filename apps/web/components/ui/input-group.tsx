@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { cva, type VariantProps } from "class-variance-authority";
-import { cn } from "cn";
+import { cn } from "@/lib/utils";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -16,6 +16,9 @@ const inputGroupVariants = cva(
         default: "",
         // Auth forms: matches `Input variant="form"`.
         form: "h-10 [&>input]:h-full [&>input]:pl-3",
+        // The inbox reply box: a disabled Send button doesn't dim the whole box.
+        composer:
+          "has-disabled:bg-transparent has-disabled:opacity-100 dark:has-disabled:bg-input/30",
       },
     },
     defaultVariants: {

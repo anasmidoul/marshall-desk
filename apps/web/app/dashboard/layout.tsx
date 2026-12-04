@@ -1,6 +1,7 @@
 import { cookies } from "next/headers";
 import { Suspense, type ReactNode } from "react";
 
+import { DashboardAccentProvider } from "@/components/dashboard/accent-provider";
 import { AppSidebar } from "@/components/dashboard/app-sidebar";
 import { DashboardShellSkeleton } from "@/components/dashboard/dashboard-shell-skeleton";
 import { SiteHeader } from "@/components/dashboard/site-header";
@@ -33,14 +34,17 @@ async function DashboardShell({ children }: { children: ReactNode }) {
   const defaultOpen = cookieStore.get(SIDEBAR_COOKIE_NAME)?.value !== "false";
 
   return (
-    <TooltipProvider>
-      <SidebarProvider defaultOpen={defaultOpen}>
-        <AppSidebar collapsible="icon" user={user} />
-        <SidebarInset>
-          <SiteHeader />
-          {children}
-        </SidebarInset>
-      </SidebarProvider>
-    </TooltipProvider>
+    <DashboardAccentProvider>
+      <TooltipProvider>
+        <SidebarProvider defaultOpen={defaultOpen}>
+          <AppSidebar collapsible="icon" variant="inset" user={user} />
+          {/* Inset: content sits in a rounded panel; clip (not hidden) keeps sticky children working. */}
+          <SidebarInset className="overflow-clip">
+            <SiteHeader />
+            {children}
+          </SidebarInset>
+        </SidebarProvider>
+      </TooltipProvider>
+    </DashboardAccentProvider>
   );
 }

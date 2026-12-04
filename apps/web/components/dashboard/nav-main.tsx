@@ -23,10 +23,11 @@ export function NavMain() {
   return (
     <SidebarGroup>
       <SidebarGroupContent>
-        <SidebarMenu>
+        <SidebarMenu className="gap-2">
           {dashboardNavItems.map((item) => (
             <SidebarMenuItem key={item.href}>
               <SidebarMenuButton
+                size="nav"
                 tooltip={item.title}
                 isActive={isNavItemActive(pathname, item.href)}
                 render={<Link href={item.href} />}

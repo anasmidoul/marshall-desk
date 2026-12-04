@@ -17,7 +17,13 @@ export type AuthDestination =
   | "/onboarding"
   | "/dashboard";
 
-export type AuthUser = { id: string; name: string; email: string };
+export type AuthUser = {
+  id: string;
+  name: string;
+  email: string;
+  /** The account's photo, when the sign-in provider gives one (Google). */
+  image: string | null;
+};
 
 /**
  * The session, re-read from Neon Auth when the cached copy says the email is
@@ -44,8 +50,8 @@ const resolve = cache(async function resolve(): Promise<{
   const session = await getCurrentSession();
   if (!session) return { destination: "/auth/sign-in", user: null };
 
-  const { id, name, email } = session.user;
-  const user = { id, name, email };
+  const { id, name, email, image } = session.user;
+  const user = { id, name, email, image: image ?? null };
   if (!session.user.emailVerified) {
     return { destination: verifyEmailPath(email), user };
   }

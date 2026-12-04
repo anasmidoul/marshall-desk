@@ -51,6 +51,6 @@ export async function getServerSession(options?: {
     options?.fresh ? { query: { disableCookieCache: "true" } } : undefined,
   );
   if (error || !data?.user || !data.session) return null;
-  const { id, name, email, emailVerified } = data.user;
-  return { user: { id, name, email, emailVerified } };
+  const { id, name, email, emailVerified, image } = data.user;
+  return { user: { id, name, email, emailVerified, image } };
 }

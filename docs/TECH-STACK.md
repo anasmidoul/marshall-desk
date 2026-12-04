@@ -26,11 +26,13 @@ Versions were checked against the npm registry on 2026-11-24. "Pinned" means ins
 | Forms | React Hook Form + Zod | |
 | Theme | `next-themes` 0.4.x | Light, dark and system themes via the `.dark` class, per the shadcn dark-mode guide |
 | One-time code input | `input-otp` 1.5.x | Underlies shadcn's `InputOTP` (`components/ui/input-otp.tsx`) |
+| Resizable panes | `react-resizable-panels` 4.x | Underlies shadcn's `Resizable` (`components/ui/resizable.tsx`); the inbox's three panes. v4 API: `Group` / `Panel` / `Separator` |
 | Markdown | Streamdown 2.8.x | Renders streamed agent replies and owner messages. Needs `@source "../node_modules/streamdown/dist/*.js";` in the main CSS file |
+| Syntax highlighting | `shiki` 4.x | The install snippet. Fine-grained bundle: `shiki/core`, the JavaScript regex engine (no WASM), only the grammar and theme in use |
 | Server state | TanStack Query 5 (5.108.x) | Server Components prefetch with `queryClient.query(...)` + `HydrationBoundary`; clients use `useQuery` / `useSuspenseQuery` / `useMutation`. See the "Advanced Server Rendering" guide |
 | API | oRPC v2, **pinned to the `beta` tag** (2.0.0-beta.x) | Contract-first (`@orpc/contract` → `implement`). `packages/contract` also depends on `@orpc/openapi` for the `.route()` extension it imports. `RPCHandler` at `/api/rpc`, `OpenAPIHandler` at `/api/v1`, spec at `/api/v1/openapi.json`. TanStack Query via `@orpc/tanstack-query`. Use the v2 docs at orpc.dev, not v1.orpc.dev; v2 says not to use `server-only` in the server-client file |
 | Widget loader | Plain TypeScript, its own tiny bundle | Served as `/widget.js`; injects the iframe for `/embed/[widgetKey]` |
-| Avatars | `@dicebear/core` 9 + `@dicebear/notionists` 9 | Generated locally, no external requests. Keep core on 9: the style packages are still on 9 and core 10 breaks their peer range |
+| Avatars | `@dicebear/core` 9 + `@dicebear/glass` 9 | Generated locally, no external requests. Keep core on 9: the style packages are still on 9 and core 10 breaks their peer range |
 | Geolocation | `@vercel/functions` `geolocation()` | Returns `country`, `city`, `countryRegion` and more. Its `region` field is Vercel's data center, not the visitor's. No timezone: the widget reports it |
 
 ## Data

@@ -17,15 +17,15 @@ export function AppSidebar({
   return (
     <Sidebar {...props}>
       <SidebarHeader>
-        {/* px-1 centers the 24 px mark on the same axis as the nav icons in icon mode. */}
-        <div className="flex h-8 items-center gap-2 px-1">
+        {/* px-1.5 centers the 32 px mark on the same axis as the nav icons. */}
+        <div className="flex h-11 items-center gap-2.5 px-1.5">
           <BrandMark
             variant="product"
-            size="sm"
+            size="md"
             href="/dashboard"
             label="MarshallDesk dashboard"
           />
-          <span className="truncate text-sm font-semibold group-data-[collapsible=icon]:hidden">
+          <span className="truncate text-base font-semibold group-data-[collapsible=icon]:hidden">
             MarshallDesk
           </span>
         </div>

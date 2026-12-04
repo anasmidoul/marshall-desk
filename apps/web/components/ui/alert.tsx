@@ -10,6 +10,9 @@ const alertVariants = cva(
         default: "bg-card text-card-foreground",
         destructive:
           "bg-card text-destructive *:data-[slot=alert-description]:text-destructive/90 *:[svg]:text-current",
+        // Product: something that needs the owner, in the dashboard accent.
+        accent:
+          "border-primary/25 bg-primary-soft text-foreground *:[svg]:text-primary-text",
       },
     },
     defaultVariants: {

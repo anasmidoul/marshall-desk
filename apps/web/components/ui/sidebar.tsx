@@ -29,7 +29,7 @@ const SIDEBAR_COOKIE_NAME = "sidebar_state";
 const SIDEBAR_COOKIE_MAX_AGE = 60 * 60 * 24 * 7;
 const SIDEBAR_WIDTH = "16rem";
 const SIDEBAR_WIDTH_MOBILE = "18rem";
-const SIDEBAR_WIDTH_ICON = "3rem";
+const SIDEBAR_WIDTH_ICON = "3.75rem";
 const SIDEBAR_KEYBOARD_SHORTCUT = "b";
 
 type SidebarContextProps = {
@@ -307,7 +307,7 @@ function SidebarInset({ className, ...props }: React.ComponentProps<"main">) {
     <main
       data-slot="sidebar-inset"
       className={cn(
-        "relative flex w-full flex-1 flex-col bg-background md:peer-data-[variant=inset]:m-2 md:peer-data-[variant=inset]:ml-0 md:peer-data-[variant=inset]:rounded-xl md:peer-data-[variant=inset]:shadow-sm md:peer-data-[variant=inset]:peer-data-[state=collapsed]:ml-2",
+        "relative flex w-full flex-1 flex-col bg-background md:peer-data-[variant=inset]:m-2 md:peer-data-[variant=inset]:ml-0 md:peer-data-[variant=inset]:rounded-xl md:peer-data-[variant=inset]:shadow-sm",
         className,
       )}
       {...props}
@@ -487,6 +487,11 @@ const sidebarMenuButtonVariants = cva(
         default: "h-8 text-sm",
         sm: "h-7 text-xs",
         lg: "h-12 text-sm group-data-[collapsible=icon]:p-0!",
+        // Dashboard navigation: 44 px targets with 20 px icons, expanded or in the rail.
+        nav: "h-11 gap-3 rounded-lg px-3 text-[0.9375rem] group-data-[collapsible=icon]:size-11! group-data-[collapsible=icon]:p-3! data-active:bg-primary-soft data-active:text-primary-text data-active:hover:bg-primary-soft data-active:hover:text-primary-text [&_svg]:size-5",
+        // Dashboard user menu: a 36 px avatar on the same axis as the nav icons.
+        account:
+          "h-14 gap-3 rounded-lg px-1 text-sm group-data-[collapsible=icon]:size-11! group-data-[collapsible=icon]:p-1! [&_svg]:size-4",
       },
     },
     defaultVariants: {

@@ -46,6 +46,8 @@ const fieldGroupVariants = cva(
         default: "",
         // Auth forms: tighter on short windows, so the page never scrolls.
         auth: "[@media(max-height:760px)]:gap-3.5",
+        // Dashboard settings: `Field orientation="row"` children divided by hairlines.
+        rows: "gap-0 divide-y",
       },
     },
     defaultVariants: {
@@ -76,6 +78,9 @@ const fieldVariants = cva(
         vertical: "flex-col *:w-full [&>.sr-only]:w-auto",
         horizontal:
           "flex-row items-center has-[>[data-slot=field-content]]:items-start *:data-[slot=field-label]:flex-auto has-[>[data-slot=field-content]]:[&>[role=checkbox],[role=radio]]:mt-px",
+        // Dashboard settings: label and hint on the left, control on the right
+        // from 34 rem of group width; stacked below. Padding follows the card.
+        row: "flex-col gap-3 px-(--card-spacing) py-5 *:w-full @[38rem]/field-group:grid @[38rem]/field-group:grid-cols-[minmax(0,13rem)_minmax(0,1fr)] @[38rem]/field-group:gap-6 [&>.sr-only]:w-auto",
         responsive:
           "flex-col *:w-full @md/field-group:flex-row @md/field-group:items-center @md/field-group:*:w-auto @md/field-group:has-[>[data-slot=field-content]]:items-start @md/field-group:*:data-[slot=field-label]:flex-auto [&>.sr-only]:w-auto @md/field-group:has-[>[data-slot=field-content]]:[&>[role=checkbox],[role=radio]]:mt-px",
       },

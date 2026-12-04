@@ -42,6 +42,16 @@
   --color-popover: var(--popover);
   --color-card-foreground: var(--card-foreground);
   --color-card: var(--card);
+  --color-widget: var(--widget);
+  --color-widget-foreground: var(--widget-foreground);
+  --color-primary-text: var(--primary-text);
+  --color-primary-soft: var(--primary-soft);
+  --color-surface-tint: var(--surface-tint);
+  --color-success: var(--success);
+  --color-success-foreground: var(--success-foreground);
+  --color-online: var(--online);
+  --color-code: var(--code);
+  --color-code-muted: var(--code-muted);
   --radius-sm: calc(var(--radius) * 0.6);
   --radius-md: calc(var(--radius) * 0.8);
   --radius-lg: var(--radius);
@@ -80,6 +90,10 @@
   /* Legibility over the bright parts of the background video. */
   --text-shadow-headline: 0 2px 28px rgb(0 0 0 / 0.4);
   --text-shadow-body: 0 1px 14px rgb(0 0 0 / 0.35);
+
+  /* The widget panel floating over a customer's page. */
+  --shadow-widget:
+    0 1px 2px rgb(0 0 0 / 0.08), 0 28px 60px -18px rgb(0 0 0 / 0.3);
 
   --ease-out-expo: cubic-bezier(0.22, 1, 0.36, 1);
 
@@ -132,6 +146,27 @@
   }
 }
 
+/* The soft wash behind the widget preview. Needs a data-widget-color ancestor. */
+@utility bg-widget-wash {
+  background-image: radial-gradient(
+    130% 75% at 50% 100%,
+    color-mix(in oklab, var(--widget) 18%, transparent),
+    transparent 72%
+  );
+}
+
+/*
+ * Behind a tinted generated avatar: the widget color inside the widget, the
+ * dashboard accent elsewhere, lighter toward the top.
+ */
+@utility bg-agent-avatar {
+  background-image: linear-gradient(
+    to bottom,
+    color-mix(in oklab, var(--widget, var(--primary)) 45%, white),
+    var(--widget, var(--primary))
+  );
+}
+
 /* Faint dot grid that fades out from the center: the landing video's dot matrix, at rest. */
 @utility bg-dot-matrix {
   background-image: radial-gradient(
@@ -175,6 +210,17 @@
   --sidebar-accent-foreground: oklch(0.205 0 0);
   --sidebar-border: oklch(0.922 0 0);
   --sidebar-ring: oklch(0.708 0 0);
+  /* A Ready source, and the dot while the agent is on. */
+  --success: oklch(0.95 0.05 155);
+  --success-foreground: oklch(0.43 0.11 153);
+  --online: oklch(0.67 0.17 150);
+  /* Without a dashboard accent these stay neutral. */
+  --primary-text: var(--foreground);
+  --primary-soft: var(--muted);
+  --surface-tint: var(--background);
+  /* The code block is dark in both themes. */
+  --code: oklch(0.18 0.012 265);
+  --code-muted: oklch(0.55 0.015 265);
 }
 
 .dark {
@@ -209,6 +255,76 @@
   --sidebar-accent-foreground: oklch(0.985 0 0);
   --sidebar-border: oklch(1 0 0 / 10%);
   --sidebar-ring: oklch(0.556 0 0);
+  --success: oklch(0.31 0.06 155);
+  --success-foreground: oklch(0.85 0.13 155);
+}
+
+/*
+ * Dashboard accent: the workspace's widget color (components/dashboard/
+ * accent-provider.tsx). It takes over the primary and ring tokens, and adds a
+ * readable text shade, a soft fill and a faint surface tint.
+ */
+[data-accent] {
+  --dashboard-accent-foreground: oklch(0.985 0 0);
+}
+[data-accent="blue"] {
+  --dashboard-accent: oklch(0.546 0.245 262.881);
+}
+[data-accent="indigo"] {
+  --dashboard-accent: oklch(0.511 0.262 276.966);
+}
+[data-accent="violet"] {
+  --dashboard-accent: oklch(0.541 0.281 293.009);
+}
+[data-accent="pink"] {
+  --dashboard-accent: oklch(0.592 0.249 0.584);
+}
+[data-accent="red"] {
+  --dashboard-accent: oklch(0.577 0.245 27.325);
+}
+[data-accent="orange"] {
+  --dashboard-accent: oklch(0.646 0.222 41.116);
+  --dashboard-accent-foreground: oklch(0.2 0.04 45);
+}
+[data-accent="green"] {
+  --dashboard-accent: oklch(0.627 0.194 149.214);
+  --dashboard-accent-foreground: oklch(0.2 0.05 152);
+}
+[data-accent="slate"] {
+  --dashboard-accent: oklch(0.372 0.044 257.287);
+}
+/* Slate-700 would disappear into the dark background. */
+.dark[data-accent="slate"],
+.dark [data-accent="slate"] {
+  --dashboard-accent: oklch(0.554 0.046 257.417) /* tailwind slate-500 */;
+}
+[data-accent] {
+  --primary: var(--dashboard-accent);
+  --primary-foreground: var(--dashboard-accent-foreground);
+  --ring: var(--dashboard-accent);
+  --sidebar-primary: var(--dashboard-accent);
+  --sidebar-primary-foreground: var(--dashboard-accent-foreground);
+  --sidebar-ring: var(--dashboard-accent);
+  --primary-text: color-mix(in oklab, var(--dashboard-accent) 85%, black);
+  --primary-soft: color-mix(in oklab, var(--dashboard-accent) 11%, transparent);
+  --surface-tint: color-mix(
+    in oklab,
+    var(--dashboard-accent) 4%,
+    var(--background)
+  );
+}
+.dark[data-accent],
+.dark [data-accent] {
+  --primary: var(--dashboard-accent);
+  --primary-foreground: var(--dashboard-accent-foreground);
+  --ring: var(--dashboard-accent);
+  --primary-text: color-mix(in oklab, var(--dashboard-accent) 45%, white);
+  --primary-soft: color-mix(in oklab, var(--dashboard-accent) 26%, transparent);
+  --surface-tint: color-mix(
+    in oklab,
+    var(--dashboard-accent) 6%,
+    var(--background)
+  );
 }
 
 @layer base {
@@ -221,4 +337,39 @@
   html {
     @apply font-sans;
   }
+}
+
+/*
+ * Widget color presets (PRD: eight, no custom hex). An element with
+ * data-widget-color="<preset>" sets --widget for itself and its children;
+ * use the bg-widget / text-widget-foreground utilities inside it.
+ */
+[data-widget-color] {
+  --widget-foreground: oklch(0.985 0 0);
+}
+[data-widget-color="blue"] {
+  --widget: oklch(0.546 0.245 262.881) /* tailwind blue-600 */;
+}
+[data-widget-color="indigo"] {
+  --widget: oklch(0.511 0.262 276.966) /* tailwind indigo-600 */;
+}
+[data-widget-color="violet"] {
+  --widget: oklch(0.541 0.281 293.009) /* tailwind violet-600 */;
+}
+[data-widget-color="pink"] {
+  --widget: oklch(0.592 0.249 0.584) /* tailwind pink-600 */;
+}
+[data-widget-color="red"] {
+  --widget: oklch(0.577 0.245 27.325) /* tailwind red-600 */;
+}
+[data-widget-color="orange"] {
+  --widget: oklch(0.646 0.222 41.116) /* tailwind orange-600 */;
+  --widget-foreground: oklch(0.2 0.04 45);
+}
+[data-widget-color="green"] {
+  --widget: oklch(0.627 0.194 149.214) /* tailwind green-600 */;
+  --widget-foreground: oklch(0.2 0.05 152);
+}
+[data-widget-color="slate"] {
+  --widget: oklch(0.372 0.044 257.287) /* tailwind slate-700 */;
 }
