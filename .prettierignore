@@ -3,3 +3,4 @@ pnpm-lock.yaml
 **/.next/**
 *.md
 .claude/
+apps/web/public/widget.js

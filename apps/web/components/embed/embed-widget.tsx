@@ -1,0 +1,388 @@
+"use client";
+
+import {
+  useMutation,
+  useQuery,
+  useQueryClient,
+  useSuspenseQuery,
+} from "@tanstack/react-query";
+import { RotateCwIcon } from "lucide-react";
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
+
+import { Button } from "@/components/ui/button";
+import { WidgetComposer } from "@/components/widget/widget-composer";
+import { WidgetLauncher } from "@/components/widget/widget-launcher";
+import {
+  CLOSED_NOTICE,
+  WidgetConversationMessage,
+  WidgetNotice,
+} from "@/components/widget/widget-messages";
+import {
+  WidgetAgentMessage,
+  WidgetFrame,
+  WidgetKnowledgeNote,
+  WidgetPlainText,
+  WidgetSuggestedQuestions,
+  WidgetTalkToHuman,
+  WidgetVisitorMessage,
+  type WidgetIdentity,
+} from "@/components/widget/widget-panel";
+import { widgetClient, widgetOrpc } from "@/lib/orpc/widget-client";
+import { cn } from "@/lib/utils";
+
+import {
+  listenToHost,
+  postToHost,
+  readHostDetails,
+  type HostDetails,
+} from "./host";
+import { VisitorSession, type VisitorSessionState } from "./visitor-session";
+
+/** Matches the panel's exit transition (duration-200). */
+const CLOSE_MS = 200;
+/** STOPGAP(PR3): polling until realtime. */
+const POLL_MS = 3000;
+
+// The hash is read once; it doesn't change while the iframe lives.
+let hostDetails: HostDetails | undefined;
+const getHostDetails = () => (hostDetails ??= readHostDetails());
+const subscribeNever = () => () => {};
+
+const sessions = new Map<string, VisitorSession>();
+const CONNECTING: VisitorSessionState = { status: "connecting" };
+const noSession = {
+  subscribe: subscribeNever,
+  getSnapshot: () => CONNECTING,
+};
+
+/** One session per widget key for the iframe's lifetime (survives Strict Mode remounts). */
+function useVisitorSession(
+  widgetKey: string,
+  referrerOrigin: string | undefined,
+  host: HostDetails | null,
+) {
+  const session = useMemo(() => {
+    if (!host) return null;
+    let existing = sessions.get(widgetKey);
+    if (!existing) {
+      existing = new VisitorSession({ widgetKey, referrerOrigin, host });
+      sessions.set(widgetKey, existing);
+    }
+    return existing;
+  }, [widgetKey, referrerOrigin, host]);
+
+  const store = session ?? noSession;
+  const state = useSyncExternalStore(
+    store.subscribe,
+    store.getSnapshot,
+    () => CONNECTING,
+  );
+
+  useEffect(() => {
+    if (session && session.getSnapshot().status === "connecting") {
+      void session.connect().catch(() => {});
+    }
+  }, [session]);
+
+  return { session, state };
+}
+
+type EmbedWidgetProps = {
+  widgetKey: string;
+  /** Origin of the embed page's Referer, captured on the server. */
+  referrerOrigin?: string;
+};
+
+/** The widget inside the embed iframe: launcher, panel and a real conversation. */
+export function EmbedWidget({ widgetKey, referrerOrigin }: EmbedWidgetProps) {
+  const panelId = useId();
+  const queryClient = useQueryClient();
+  const { data: config } = useSuspenseQuery(
+    widgetOrpc.widget.config.queryOptions({ input: { widgetKey } }),
+  );
+
+  const host = useSyncExternalStore(subscribeNever, getHostDetails, () => null);
+  const { session, state } = useVisitorSession(widgetKey, referrerOrigin, host);
+
+  const [open, setOpen] = useState(false);
+  const [panelMounted, setPanelMounted] = useState(false);
+  const [phone, setPhone] = useState(false);
+  const closeTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const launcherRef = useRef<HTMLDivElement>(null);
+
+  // Tell the loader where to sit, and follow its viewport reports.
+  useEffect(() => {
+    if (!host) return;
+    const stop = listenToHost(host, (message) => setPhone(message.phone));
+    postToHost(host, { type: "ready", position: config.position });
+    return stop;
+  }, [host, config.position]);
+
+  const refused = state.status === "refused";
+  useEffect(() => {
+    if (refused && host) postToHost(host, { type: "layout", layout: "hidden" });
+  }, [refused, host]);
+
+  const openPanel = useCallback(() => {
+    clearTimeout(closeTimer.current);
+    if (host) postToHost(host, { type: "layout", layout: "open" });
+    setPanelMounted(true);
+    setOpen(true);
+  }, [host]);
+
+  const closePanel = useCallback(() => {
+    setOpen(false);
+    const reduced = window.matchMedia(
+      "(prefers-reduced-motion: reduce)",
+    ).matches;
+    clearTimeout(closeTimer.current);
+    closeTimer.current = setTimeout(
+      () => {
+        setPanelMounted(false);
+        if (host) postToHost(host, { type: "layout", layout: "closed" });
+        launcherRef.current?.querySelector("button")?.focus();
+      },
+      reduced ? 0 : CLOSE_MS,
+    );
+  }, [host]);
+
+  useEffect(() => {
+    if (!open) return;
+    // Phones would pop the keyboard over the conversation; desktops type at once.
+    if (!phone) textareaRef.current?.focus({ preventScroll: true });
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") closePanel();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [open, phone, closePanel]);
+
+  // The conversation, once there is one. Realtime (PR 3) writes to this key.
+  const conversationId = state.status === "ready" ? state.conversationId : null;
+  const conversationKey = widgetOrpc.widget.conversation.queryKey();
+  const conversation = useQuery({
+    ...widgetOrpc.widget.conversation.queryOptions(),
+    enabled: conversationId !== null,
+    // STOPGAP(PR3): polling until realtime. Remove with these two options.
+    refetchInterval: open ? POLL_MS : false,
+    refetchOnWindowFocus: open ? "always" : false,
+  });
+
+  const sendMessage = useMutation(
+    widgetOrpc.widget.sendMessage.mutationOptions({
+      onSuccess: ({ session: token, ...data }) => {
+        queryClient.setQueryData(conversationKey, data);
+        if (token && data.conversation) {
+          session?.setConversation(data.conversation.id, token);
+        }
+      },
+    }),
+  );
+  const requestHuman = useMutation(
+    widgetOrpc.widget.requestHuman.mutationOptions({
+      onSuccess: (data) => queryClient.setQueryData(conversationKey, data),
+    }),
+  );
+
+  const send = (body: string) => sendMessage.mutateAsync({ body });
+
+  if (refused) return null;
+
+  const identity: WidgetIdentity = {
+    agentName: config.agentName,
+    workspaceName: config.workspaceName,
+    agentOn: config.agentOn,
+    avatarUrl: config.avatarUrl,
+    avatarSeed: widgetKey,
+  };
+  const left = config.position === "bottom-left";
+  const fullScreen = phone && panelMounted;
+
+  return (
+    <div
+      data-widget-color={config.color}
+      className={cn(
+        "fixed inset-0 flex flex-col justify-end",
+        !fullScreen && "gap-3 p-5",
+        left ? "items-start" : "items-end",
+      )}
+    >
+      {panelMounted && (
+        <div
+          id={panelId}
+          data-state={open ? "open" : "closed"}
+          inert={!open}
+          className={cn(
+            "flex min-h-0 w-full flex-1 flex-col transition-[opacity,translate,scale] duration-200 ease-out-expo starting:translate-y-2 starting:scale-95 starting:opacity-0 motion-reduce:transition-none",
+            !fullScreen && "max-w-90",
+            left ? "origin-bottom-left" : "origin-bottom-right",
+            open ? "opacity-100" : "translate-y-2 scale-95 opacity-0",
+          )}
+        >
+          <WidgetFrame
+            {...identity}
+            onClose={closePanel}
+            className={cn(
+              "flex-1",
+              fullScreen && "rounded-none shadow-none ring-0",
+            )}
+          >
+            <EmbedConversation
+              identity={identity}
+              greeting={config.greeting}
+              suggestedQuestions={config.suggestedQuestions}
+              state={state}
+              data={conversation.data}
+              pendingBody={
+                sendMessage.isPending ? sendMessage.variables.body : null
+              }
+              sendFailed={sendMessage.isError}
+              onSend={send}
+            />
+            <div className="flex shrink-0 flex-col gap-2 border-t p-3">
+              {config.agentOn && (
+                <WidgetTalkToHuman
+                  disabled={
+                    conversation.data?.conversation?.state !== "agent" ||
+                    requestHuman.isPending
+                  }
+                  onClick={() => requestHuman.mutate()}
+                />
+              )}
+              {state.status === "error" ? (
+                <div className="flex items-center justify-center gap-2 py-1 text-xs text-muted-foreground">
+                  Couldn&apos;t connect.
+                  <Button
+                    variant="widget-quiet"
+                    size="sm"
+                    onClick={() => void session?.connect().catch(() => {})}
+                  >
+                    <RotateCwIcon data-icon="inline-start" />
+                    Try again
+                  </Button>
+                </div>
+              ) : (
+                <WidgetComposer
+                  textareaRef={textareaRef}
+                  disabled={state.status !== "ready"}
+                  placeholder={
+                    conversation.data?.conversation?.state === "closed"
+                      ? "Write to start a new conversation…"
+                      : undefined
+                  }
+                  onSend={send}
+                />
+              )}
+            </div>
+          </WidgetFrame>
+        </div>
+      )}
+      {!(fullScreen && open) && (
+        <div ref={launcherRef} className="flex shrink-0">
+          <WidgetLauncher
+            open={open}
+            panelId={panelId}
+            onToggle={open ? closePanel : openPanel}
+          />
+        </div>
+      )}
+    </div>
+  );
+}
+
+type ConversationData =
+  Awaited<ReturnType<typeof widgetClient.widget.conversation>> | undefined;
+
+function EmbedConversation({
+  identity,
+  greeting,
+  suggestedQuestions,
+  state,
+  data,
+  pendingBody,
+  sendFailed,
+  onSend,
+}: {
+  identity: WidgetIdentity;
+  greeting: string;
+  suggestedQuestions: string[];
+  state: VisitorSessionState;
+  data: ConversationData;
+  pendingBody: string | null;
+  sendFailed: boolean;
+  onSend: (body: string) => Promise<unknown>;
+}) {
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const messages = data?.conversation ? data.messages : [];
+  const started = messages.length > 0;
+  const closed = data?.conversation?.state === "closed";
+  const closedNoticeShown = messages.some(
+    (message) => message.sender === "system" && message.event === "closed",
+  );
+
+  // Keep the newest message in view.
+  const lastId = messages.at(-1)?.id;
+  useEffect(() => {
+    const element = scrollRef.current;
+    if (element) element.scrollTop = element.scrollHeight;
+  }, [lastId, pendingBody, sendFailed]);
+
+  return (
+    <div
+      ref={scrollRef}
+      role="log"
+      aria-live="polite"
+      aria-relevant="additions"
+      className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-contain p-4"
+    >
+      {identity.agentOn && <WidgetKnowledgeNote />}
+
+      {started ? (
+        messages.map((message, index) => (
+          <WidgetConversationMessage
+            key={message.id}
+            message={message}
+            isGreeting={index === 0 && message.sender === "agent"}
+            identity={identity}
+          />
+        ))
+      ) : (
+        <WidgetAgentMessage {...identity}>
+          <WidgetPlainText>{greeting}</WidgetPlainText>
+        </WidgetAgentMessage>
+      )}
+
+      {closed && !closedNoticeShown && (
+        <WidgetNotice>{CLOSED_NOTICE}</WidgetNotice>
+      )}
+
+      {pendingBody !== null && (
+        <WidgetVisitorMessage pending>{pendingBody}</WidgetVisitorMessage>
+      )}
+
+      {sendFailed && pendingBody === null && (
+        <WidgetNotice>Couldn&apos;t send your message. Try again.</WidgetNotice>
+      )}
+
+      {!started && pendingBody === null && (
+        <WidgetSuggestedQuestions
+          questions={identity.agentOn ? suggestedQuestions : []}
+          onSelect={
+            state.status === "ready"
+              ? (question) => void onSend(question).catch(() => {})
+              : undefined
+          }
+        />
+      )}
+    </div>
+  );
+}

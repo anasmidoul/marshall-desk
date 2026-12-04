@@ -42,3 +42,6 @@ next-env.d.ts
 
 # Committed template: variable names only
 !.env.example
+
+# built widget loader (pnpm build:widget)
+/public/widget.js

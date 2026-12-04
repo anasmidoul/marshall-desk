@@ -1,0 +1,189 @@
+// The widget loader, served as /widget.js and built by esbuild into
+// public/widget.js (`pnpm build:widget`; runs before `dev` and `build`).
+//
+// A business installs it with
+//   <script src="<APP_URL>/widget.js" data-widget="<widgetKey>" async></script>
+// and it adds one iframe pointing at <APP_URL>/embed/<widgetKey>. Everything
+// the widget shows lives in that iframe; this file only places and sizes it.
+//
+// Rules for running on someone else's page: no globals (esbuild wraps it in an
+// IIFE), no CSS outside the iframe's own inline styles, and postMessage only
+// with the iframe's exact origin and window. The protocol is in ./protocol.ts.
+
+import {
+  isWidgetMessage,
+  MESSAGE_NAMESPACE,
+  type HostMessage,
+  type WidgetPosition,
+} from "./protocol";
+
+/** Marks the iframe so a second copy of the script does nothing. */
+const IFRAME_ATTRIBUTE = "data-marshaldesk-widget";
+
+/** The launcher (56 px) plus 20 px around it. */
+const CLOSED_SIZE = 96;
+// 360 px panel, 20 px to the page edge, 40 px for its shadow on the inner side.
+const OPEN_WIDTH = 420;
+const OPEN_MAX_HEIGHT = 720;
+/** At or below this viewport width, the open widget fills the screen. */
+const PHONE_MAX_WIDTH = 480;
+
+type Layout = "closed" | "open" | "hidden";
+
+function findScript(): HTMLScriptElement | null {
+  const current = document.currentScript;
+  if (current instanceof HTMLScriptElement && current.dataset.widget) {
+    return current;
+  }
+  // `async` scripts run with currentScript set too, but not every embedder
+  // keeps the attribute order or loads it the documented way.
+  return document.querySelector<HTMLScriptElement>(
+    'script[data-widget][src*="/widget.js"]',
+  );
+}
+
+function start() {
+  const script = findScript();
+  const widgetKey = script?.dataset.widget;
+  if (!script || !widgetKey) return;
+
+  let scriptOrigin: string;
+  try {
+    scriptOrigin = new URL(script.src).origin;
+  } catch {
+    return;
+  }
+
+  const mount = () => {
+    if (document.querySelector(`iframe[${IFRAME_ATTRIBUTE}]`)) return;
+    createWidget(scriptOrigin, widgetKey);
+  };
+
+  if (document.body) mount();
+  else document.addEventListener("DOMContentLoaded", mount, { once: true });
+}
+
+function createWidget(origin: string, widgetKey: string) {
+  const iframe = document.createElement("iframe");
+  let layout: Layout = "closed";
+  let position: WidgetPosition = "bottom-right";
+
+  // Host details travel in the hash: it never reaches servers or their logs.
+  const hash = new URLSearchParams({
+    host: location.origin,
+    page: location.href,
+    ref: document.referrer,
+  });
+  iframe.src = `${origin}/embed/${encodeURIComponent(widgetKey)}#${hash}`;
+  iframe.title = "Chat messages";
+  iframe.setAttribute(IFRAME_ATTRIBUTE, "");
+
+  const isPhone = () => window.innerWidth <= PHONE_MAX_WIDTH;
+
+  const render = () => {
+    const side = position === "bottom-left" ? "left" : "right";
+    const base = [
+      "position:fixed",
+      "z-index:2147483000",
+      "border:0",
+      "margin:0",
+      "padding:0",
+      "max-width:none",
+      "max-height:none",
+      "background:transparent",
+      "color-scheme:normal",
+      "box-shadow:none",
+      "opacity:1",
+      "visibility:visible",
+    ];
+    let box: string[];
+    if (layout === "hidden") {
+      box = ["display:none"];
+    } else if (layout === "open" && isPhone()) {
+      box = [
+        "display:block",
+        "top:0",
+        "left:0",
+        "right:auto",
+        "bottom:auto",
+        "width:100%",
+        "height:100%",
+        "height:100dvh",
+      ];
+    } else {
+      const open = layout === "open";
+      const width = open ? OPEN_WIDTH : CLOSED_SIZE;
+      const height = open
+        ? Math.min(OPEN_MAX_HEIGHT, window.innerHeight)
+        : CLOSED_SIZE;
+      box = [
+        "display:block",
+        "top:auto",
+        "bottom:0",
+        `${side}:0`,
+        `${side === "left" ? "right" : "left"}:auto`,
+        `width:${Math.min(width, window.innerWidth)}px`,
+        `height:${height}px`,
+      ];
+    }
+    iframe.style.cssText = [...base, ...box]
+      .map((rule) => `${rule}!important`)
+      .join(";");
+  };
+
+  const post = (message: HostMessage) => {
+    iframe.contentWindow?.postMessage(message, origin);
+  };
+  const postViewport = () =>
+    post({ ns: MESSAGE_NAMESPACE, type: "viewport", phone: isPhone() });
+
+  // The unread count in the tab title (PRD: while the tab is unfocused).
+  let unread = 0;
+  let originalTitle: string | null = null;
+  const showUnread = () => {
+    if (unread > 0 && !document.hasFocus()) {
+      originalTitle ??= document.title;
+      document.title = `(${unread}) ${originalTitle}`;
+    } else if (originalTitle !== null) {
+      document.title = originalTitle;
+      originalTitle = null;
+    }
+  };
+  window.addEventListener("focus", () => {
+    unread = 0;
+    showUnread();
+  });
+
+  window.addEventListener("message", (event) => {
+    if (event.origin !== origin || event.source !== iframe.contentWindow) {
+      return;
+    }
+    const message = event.data;
+    if (!isWidgetMessage(message)) return;
+    switch (message.type) {
+      case "ready":
+        position = message.position;
+        render();
+        postViewport();
+        break;
+      case "layout":
+        layout = message.layout;
+        render();
+        break;
+      case "unread":
+        unread = message.count;
+        showUnread();
+        break;
+    }
+  });
+
+  window.addEventListener("resize", () => {
+    render();
+    postViewport();
+  });
+
+  render();
+  document.body.appendChild(iframe);
+}
+
+start();

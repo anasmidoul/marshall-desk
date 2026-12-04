@@ -60,6 +60,9 @@ model Workspace {
 
   members        WorkspaceMember[]
   allowedDomains AllowedDomain[]
+  visitors       Visitor[]
+  conversations  Conversation[]
+  messages       Message[]
 
   @@map("workspaces")
 }
@@ -93,4 +96,103 @@ model AllowedDomain {
 
   @@unique([workspaceId, hostname])
   @@map("allowed_domains")
+}
+
+enum ConversationState {
+  agent
+  waiting
+  human
+  closed
+
+  @@map("conversation_state")
+}
+
+enum MessageSender {
+  visitor
+  agent
+  owner
+  system
+
+  @@map("message_sender")
+}
+
+/// What a system message records. Shown to the visitor and the owner as a centered line.
+enum SystemEvent {
+  waiting
+  takeover
+  closed
+
+  @@map("system_event")
+}
+
+/// An anonymous person chatting through the widget. Identified by the hash of the visitor key
+/// kept in the widget's local storage; never by IP (the raw IP is never stored).
+model Visitor {
+  id          String   @id @default(uuid(7)) @db.Uuid
+  workspaceId String   @map("workspace_id") @db.Uuid
+  /// SHA-256 (hex) of the visitor key. The key itself is never stored.
+  keyHash     String   @map("key_hash")
+  country     String?
+  city        String?
+  timezone    String?
+  language    String?
+  browser     String?
+  os          String?
+  pageUrl     String?  @map("page_url")
+  referrer    String?
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  lastSeenAt  DateTime @default(now()) @map("last_seen_at") @db.Timestamptz(3)
+
+  workspace     Workspace      @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  conversations Conversation[]
+
+  @@unique([workspaceId, keyHash])
+  /// Target of the composite foreign key from conversations (same-workspace guarantee).
+  @@unique([workspaceId, id])
+  @@map("visitors")
+}
+
+/// At most one open (non-closed) conversation per visitor: partial unique index
+/// `conversations_one_open_per_visitor` in a custom SQL migration.
+model Conversation {
+  id                   String            @id @default(uuid(7)) @db.Uuid
+  workspaceId          String            @map("workspace_id") @db.Uuid
+  visitorId            String            @map("visitor_id") @db.Uuid
+  state                ConversationState
+  createdAt            DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt            DateTime          @updatedAt @map("updated_at") @db.Timestamptz(3)
+  lastActivityAt       DateTime          @default(now()) @map("last_activity_at") @db.Timestamptz(3)
+  closedAt             DateTime?         @map("closed_at") @db.Timestamptz(3)
+  /// Unread dot in the inbox: a visitor message newer than the owner's last read.
+  lastVisitorMessageAt DateTime?         @map("last_visitor_message_at") @db.Timestamptz(3)
+  ownerReadAt          DateTime?         @map("owner_read_at") @db.Timestamptz(3)
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  visitor   Visitor   @relation(fields: [workspaceId, visitorId], references: [workspaceId, id], onDelete: Cascade)
+  messages  Message[]
+
+  @@unique([workspaceId, id])
+  @@index([workspaceId, state, lastActivityAt])
+  @@index([visitorId])
+  @@map("conversations")
+}
+
+model Message {
+  id             String        @id @default(uuid(7)) @db.Uuid
+  workspaceId    String        @map("workspace_id") @db.Uuid
+  conversationId String        @map("conversation_id") @db.Uuid
+  sender         MessageSender
+  body           String
+  /// Owner messages: Neon Auth user ID and first name at send time (shown to the visitor).
+  authorUserId   String?       @map("author_user_id")
+  authorName     String?       @map("author_name")
+  /// System messages only.
+  event          SystemEvent?
+  createdAt      DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  workspace    Workspace    @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  conversation Conversation @relation(fields: [workspaceId, conversationId], references: [workspaceId, id], onDelete: Cascade)
+
+  @@index([conversationId, createdAt])
+  @@map("messages")
 }

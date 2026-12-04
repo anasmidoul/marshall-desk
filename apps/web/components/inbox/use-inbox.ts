@@ -1,26 +1,35 @@
 "use client";
 
+import type {
+  ConversationDetail,
+  ConversationSummary,
+} from "@marshal-desk/contract";
+import {
+  skipToken,
+  useMutation,
+  useQuery,
+  useQueryClient,
+  useSuspenseQuery,
+} from "@tanstack/react-query";
+import { ORPCError } from "@orpc/client";
 import { useSearchParams } from "next/navigation";
 import { useCallback, useState } from "react";
 
 import {
-  createMockConversations,
-  type Attachment,
+  detailToConversation,
+  toConversation,
+  toSummary,
   type Conversation,
-  type Message,
-  type SystemEvent,
-} from "@/components/inbox/mock-data";
+} from "@/components/inbox/model";
+import { orpc } from "@/lib/orpc/client";
 
 /** The URL search param that holds the open conversation. */
 export const CONVERSATION_PARAM = "conversation";
 
 export type InboxTab = "open" | "waiting" | "closed";
 
-const newId = () => crypto.randomUUID();
-
-function systemMessage(event: SystemEvent, createdAt: Date): Message {
-  return { id: newId(), author: "system", event, createdAt };
-}
+// STOPGAP(PR3): polling until realtime
+const POLLING = { refetchInterval: 4000, refetchOnWindowFocus: true } as const;
 
 /** Waiting first (it needs the owner), then newest activity first. */
 export function sortConversations(conversations: Conversation[]) {
@@ -37,22 +46,25 @@ export function inTab(conversation: Conversation, tab: InboxTab) {
   return conversation.state !== "closed";
 }
 
-/** Matches the visitor label, city, country or any message text. */
+/** Matches the visitor label, city, country or the loaded message text. */
 export function matchesSearch(conversation: Conversation, query: string) {
   const q = query.trim().toLocaleLowerCase();
   if (!q) return true;
   const { visitor } = conversation;
   if (
-    [visitor.label, visitor.country].some((value) =>
-      value.toLocaleLowerCase().includes(q),
+    [visitor.label, visitor.city, visitor.country].some((value) =>
+      value?.toLocaleLowerCase().includes(q),
     )
   ) {
     return true;
   }
-  return conversation.messages.some(
+  const messages =
+    conversation.messages ??
+    (conversation.latestMessage ? [conversation.latestMessage] : []);
+  return messages.some(
     (message) =>
-      message.author !== "system" &&
-      message.text.toLocaleLowerCase().includes(q),
+      message.sender !== "system" &&
+      message.body.toLocaleLowerCase().includes(q),
   );
 }
 
@@ -86,106 +98,131 @@ export function useSelectedConversationId() {
   return [selectedId, select] as const;
 }
 
-export type ReplyInput = { text: string; attachment: Attachment | null };
+const toConversations = (summaries: ConversationSummary[]) =>
+  summaries.map((summary) => toConversation(summary));
 
-/** Mock conversation store: every action mutates local state only. */
-export function useInboxConversations() {
-  const [conversations, setConversations] = useState(() =>
-    createMockConversations(new Date()),
-  );
-
-  const update = useCallback(
-    (id: string, change: (conversation: Conversation) => Conversation) =>
-      setConversations((all) =>
-        all.map((conversation) =>
-          conversation.id === id ? change(conversation) : conversation,
-        ),
-      ),
-    [],
-  );
-
-  const markRead = useCallback(
-    (id: string) => update(id, (c) => (c.unread ? { ...c, unread: false } : c)),
-    [update],
-  );
-
-  /** Takeover: the owner replies, so the conversation moves to Human. */
-  const takeOver = useCallback(
-    (id: string) =>
-      update(id, (c) => {
-        if (c.state === "human" || c.state === "closed") return c;
-        const now = new Date();
-        return {
-          ...c,
-          state: "human",
-          messages: [...c.messages, systemMessage({ type: "takeover" }, now)],
-          lastActivityAt: now,
-        };
-      }),
-    [update],
-  );
-
-  /** Hand back: Waiting or Human return to Agent; the agent waits for the visitor. */
-  const handBack = useCallback(
-    (id: string) =>
-      update(id, (c) => {
-        if (c.state !== "human" && c.state !== "waiting") return c;
-        const now = new Date();
-        return {
-          ...c,
-          state: "agent",
-          messages: [...c.messages, systemMessage({ type: "hand_back" }, now)],
-          lastActivityAt: now,
-        };
-      }),
-    [update],
-  );
-
-  const close = useCallback(
-    (id: string) =>
-      update(id, (c) => {
-        if (c.state === "closed") return c;
-        const now = new Date();
-        return {
-          ...c,
-          state: "closed",
-          typing: false,
-          messages: [
-            ...c.messages,
-            systemMessage({ type: "closed", by: "owner" }, now),
-          ],
-          lastActivityAt: now,
-        };
-      }),
-    [update],
-  );
-
-  /** Sending in Agent or Waiting is a takeover: the system line comes first. */
-  const sendReply = useCallback(
-    (id: string, { text, attachment }: ReplyInput) =>
-      update(id, (c) => {
-        if (c.state === "closed") return c;
-        const now = new Date();
-        const messages = [...c.messages];
-        if (c.state !== "human") {
-          messages.push(systemMessage({ type: "takeover" }, now));
-        }
-        messages.push({
-          id: newId(),
-          author: "owner",
-          text,
-          attachments: attachment ? [attachment] : undefined,
-          createdAt: now,
-        });
-        return { ...c, state: "human", messages, lastActivityAt: now };
-      }),
-    [update],
-  );
-
-  return { conversations, markRead, takeOver, handBack, close, sendReply };
+/** What the owner sees when an action fails. */
+export function actionErrorMessage(error: unknown): string {
+  if (error instanceof ORPCError) {
+    if (error.code === "INVALID_STATE") {
+      return "This conversation has moved on. It now shows where it is.";
+    }
+    if (error.code === "CONVERSATION_NOT_FOUND") {
+      return "This conversation no longer exists.";
+    }
+    if (error.code === "BAD_REQUEST") return error.message;
+  }
+  return error instanceof TypeError
+    ? "You seem to be offline. Check your connection and try again."
+    : "Something went wrong. Try again.";
 }
 
-export type InboxActions = Omit<
-  ReturnType<typeof useInboxConversations>,
-  "conversations"
->;
+/**
+ * The inbox's conversations through oRPC + TanStack Query: the list
+ * (prefetched by the page), the open conversation's history, and the owner's
+ * actions. Each action writes the returned detail into both caches.
+ */
+export function useInboxConversations() {
+  const queryClient = useQueryClient();
+  const listKey = orpc.dashboard.conversations.list.queryKey();
+
+  const { data: conversations } = useSuspenseQuery({
+    ...orpc.dashboard.conversations.list.queryOptions(),
+    ...POLLING,
+    select: toConversations,
+  });
+
+  const [error, setError] = useState<{ id: string; message: string } | null>(
+    null,
+  );
+
+  const store = useCallback(
+    (detail: ConversationDetail) => {
+      queryClient.setQueryData(
+        orpc.dashboard.conversations.get.queryKey({
+          input: { id: detail.id },
+        }),
+        detail,
+      );
+      queryClient.setQueryData(listKey, (list) =>
+        list?.map((summary) =>
+          summary.id === detail.id ? toSummary(detail) : summary,
+        ),
+      );
+    },
+    [queryClient, listKey],
+  );
+
+  const onError = useCallback(
+    (failure: unknown, { id }: { id: string }) => {
+      setError({ id, message: actionErrorMessage(failure) });
+      // Whatever moved it on, show where it is now.
+      void queryClient.invalidateQueries({ queryKey: listKey });
+      void queryClient.invalidateQueries({
+        queryKey: orpc.dashboard.conversations.get.queryKey({ input: { id } }),
+      });
+    },
+    [queryClient, listKey],
+  );
+
+  const mutationCallbacks = {
+    onMutate: () => setError(null),
+    onSuccess: store,
+    onError,
+  };
+  const reply = useMutation(
+    orpc.dashboard.conversations.reply.mutationOptions(mutationCallbacks),
+  );
+  const takeOver = useMutation(
+    orpc.dashboard.conversations.takeOver.mutationOptions(mutationCallbacks),
+  );
+  const close = useMutation(
+    orpc.dashboard.conversations.close.mutationOptions(mutationCallbacks),
+  );
+  const markReadMutation = useMutation(
+    orpc.dashboard.conversations.markRead.mutationOptions(),
+  );
+
+  /** Marks it read (only when it has unread messages), updating the list at once. */
+  const markRead = useCallback(
+    (id: string) => {
+      const list = queryClient.getQueryData(listKey);
+      if (!list?.some((summary) => summary.id === id && summary.unread)) return;
+      queryClient.setQueryData(listKey, (current) =>
+        current?.map((summary) =>
+          summary.id === id ? { ...summary, unread: false } : summary,
+        ),
+      );
+      markReadMutation.mutate({ id });
+    },
+    [queryClient, listKey, markReadMutation],
+  );
+
+  const actions = {
+    markRead,
+    takeOver: (id: string) => takeOver.mutate({ id }),
+    close: (id: string) => close.mutate({ id }),
+    /** Resolves once saved; rejects (keeping the draft) when it fails. */
+    sendReply: async (id: string, body: string) => {
+      await reply.mutateAsync({ id, body });
+    },
+    pending: reply.isPending || takeOver.isPending || close.isPending,
+    error,
+  };
+
+  return { conversations, actions };
+}
+
+/** The open conversation's full history; null while it loads (or with none open). */
+export function useConversationHistory(id: string | null) {
+  const { data = null } = useQuery({
+    ...orpc.dashboard.conversations.get.queryOptions({
+      input: id ? { id } : skipToken,
+    }),
+    ...POLLING,
+    select: detailToConversation,
+  });
+  return data?.id === id ? data : null;
+}
+
+export type InboxActions = ReturnType<typeof useInboxConversations>["actions"];

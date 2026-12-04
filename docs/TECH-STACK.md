@@ -34,6 +34,8 @@ Versions were checked against the npm registry on 2026-11-24. "Pinned" means ins
 | Widget loader | Plain TypeScript, its own tiny bundle | Served as `/widget.js`; injects the iframe for `/embed/[widgetKey]` |
 | Avatars | `@dicebear/core` 9 + `@dicebear/glass` 9 | Generated locally, no external requests. Keep core on 9: the style packages are still on 9 and core 10 breaks their peer range |
 | Geolocation | `@vercel/functions` `geolocation()` | Returns `country`, `city`, `countryRegion` and more. Its `region` field is Vercel's data center, not the visitor's. No timezone: the widget reports it |
+| JWT library | `jose` 6.x | HS256 visitor JWTs (and room tickets later), minted and verified in `apps/web`, verified in `apps/realtime` |
+| User-agent parsing | `ua-parser-js` 1.x, **pinned to major 1** | MIT; 2.x is AGPL-3.0. Server-side only (visitor details: browser and OS); the raw user agent is never stored. No bundled types: a minimal declaration lives in `apps/web/types/ua-parser-js.d.ts` |
 
 ## Data
 
@@ -105,7 +107,6 @@ Kept in each platform's environment settings, never in the repo:
 - Classifier and answer models.
 - DOCX support.
 - Chunk size and overlap; the similarity threshold value.
-- JWT library for minting and verifying visitor JWTs.
 - Build tool for the widget loader bundle.
 - CI (whether type checks, lint and tests run automatically).
 - Production domain names for the dashboard, API and `widget.js`.

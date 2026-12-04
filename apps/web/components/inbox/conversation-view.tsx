@@ -2,9 +2,9 @@
 
 import {
   ArrowLeftIcon,
+  CircleAlertIcon,
   CircleCheckIcon,
   HandIcon,
-  Undo2Icon,
   UserRoundCheckIcon,
 } from "lucide-react";
 import { useLayoutEffect, useRef, type ReactNode } from "react";
@@ -14,7 +14,7 @@ import { VisitorAvatar } from "@/components/inbox/avatars";
 import { STATE_BADGE_VARIANT } from "@/components/inbox/conversation-list";
 import { ConversationThread } from "@/components/inbox/conversation-thread";
 import { STATE_LABELS } from "@/components/inbox/format";
-import { type Conversation } from "@/components/inbox/mock-data";
+import type { Conversation } from "@/components/inbox/model";
 import { ReplyComposer } from "@/components/inbox/reply-composer";
 import type { InboxActions } from "@/components/inbox/use-inbox";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -54,24 +54,6 @@ function StateActions({
   const { id, state } = conversation;
   if (state === "closed") return null;
 
-  const handBack = (state === "waiting" || state === "human") && (
-    <ToolbarButton
-      variant="outline"
-      label={`Hand back to ${agent.name}`}
-      tooltip={
-        agent.on ? undefined : `${agent.name} is off. Turn it on to hand back.`
-      }
-      disabled={!agent.on}
-      onClick={() => actions.handBack(id)}
-    >
-      <Undo2Icon data-icon="inline-start" />
-      <span className="hidden @md:inline">
-        Hand back
-        <span className="hidden @3xl:inline"> to {agent.name}</span>
-      </span>
-    </ToolbarButton>
-  );
-
   return (
     <>
       {state === "agent" && (
@@ -79,16 +61,18 @@ function StateActions({
           variant="secondary"
           label="Take over"
           tooltip={`Reply yourself; ${agent.name} stops answering`}
+          disabled={actions.pending}
           onClick={() => actions.takeOver(id)}
         >
           <UserRoundCheckIcon data-icon="inline-start" />
           <span className="hidden @md:inline">Take over</span>
         </ToolbarButton>
       )}
-      {handBack}
+      {/* Hand back arrives with the agent pipeline (milestone 3). */}
       <ToolbarButton
         variant="outline"
         label="Close conversation"
+        disabled={actions.pending}
         onClick={() => actions.close(id)}
       >
         <CircleCheckIcon data-icon="inline-start" />
@@ -100,20 +84,13 @@ function StateActions({
 
 function WaitingBanner({
   conversation,
+  pending,
   onTakeOver,
 }: {
   conversation: Conversation;
+  pending: boolean;
   onTakeOver: () => void;
 }) {
-  const agent = useAgent();
-  const handoff = conversation.messages.findLast(
-    (message) =>
-      message.author === "system" && message.event.type === "handoff",
-  );
-  const visitorAsked =
-    handoff?.author === "system" &&
-    handoff.event.type === "handoff" &&
-    handoff.event.reason === "visitor_asked";
   return (
     <Alert
       variant="accent"
@@ -121,16 +98,10 @@ function WaitingBanner({
       className="@lg:has-[>svg]:grid-cols-[auto_1fr_auto]"
     >
       <HandIcon />
-      <AlertTitle>
-        {visitorAsked
-          ? `${conversation.visitor.label} asked for a person`
-          : `${agent.name} couldn't answer`}
-      </AlertTitle>
-      <AlertDescription>
-        Reply to take over, or hand the conversation back to {agent.name}.
-      </AlertDescription>
+      <AlertTitle>{conversation.visitor.label} is waiting for you</AlertTitle>
+      <AlertDescription>Reply to take over the conversation.</AlertDescription>
       <div className="col-start-2 mt-2 flex @lg:col-start-3 @lg:row-span-2 @lg:row-start-1 @lg:mt-0 @lg:ml-3 @lg:self-center">
-        <Button size="sm" onClick={onTakeOver}>
+        <Button size="sm" disabled={pending} onClick={onTakeOver}>
           <UserRoundCheckIcon data-icon="inline-start" />
           Take over
         </Button>
@@ -139,11 +110,20 @@ function WaitingBanner({
   );
 }
 
+function ActionError({ message }: { message: string }) {
+  return (
+    <Alert variant="destructive" role="alert">
+      <CircleAlertIcon />
+      <AlertDescription>{message}</AlertDescription>
+    </Alert>
+  );
+}
+
 /** Keeps the newest message in view on open, on new messages and while typing shows. */
 function useScrollToEnd(conversation: Conversation) {
   const endRef = useRef<HTMLDivElement>(null);
   const shownId = useRef<string | null>(null);
-  const count = conversation.messages.length;
+  const count = conversation.messages?.length ?? 0;
   useLayoutEffect(() => {
     const viewport = endRef.current?.closest<HTMLElement>(
       '[data-slot="scroll-area-viewport"]',
@@ -177,6 +157,10 @@ export function ConversationView({
   detailsToggle: ReactNode;
 }) {
   const endRef = useScrollToEnd(conversation);
+  const { visitor } = conversation;
+  const location = [visitor.city, visitor.country].filter(Boolean).join(", ");
+  const error =
+    actions.error?.id === conversation.id ? actions.error.message : null;
 
   return (
     <section
@@ -209,9 +193,7 @@ export function ConversationView({
             <Badge variant={STATE_BADGE_VARIANT[conversation.state]}>
               {STATE_LABELS[conversation.state]}
             </Badge>
-            <span className="truncate">
-              {conversation.visitor.city}, {conversation.visitor.country}
-            </span>
+            {location && <span className="truncate">{location}</span>}
           </span>
         </div>
         <div className="flex shrink-0 items-center gap-1.5">
@@ -226,14 +208,18 @@ export function ConversationView({
       <ReplyComposer
         key={conversation.id}
         conversation={conversation}
-        onSend={(reply) => actions.sendReply(conversation.id, reply)}
+        onSend={(body) => actions.sendReply(conversation.id, body)}
         notice={
-          conversation.state === "waiting" && (
-            <WaitingBanner
-              conversation={conversation}
-              onTakeOver={() => actions.takeOver(conversation.id)}
-            />
-          )
+          <>
+            {error && <ActionError message={error} />}
+            {conversation.state === "waiting" && (
+              <WaitingBanner
+                conversation={conversation}
+                pending={actions.pending}
+                onTakeOver={() => actions.takeOver(conversation.id)}
+              />
+            )}
+          </>
         }
       />
     </section>

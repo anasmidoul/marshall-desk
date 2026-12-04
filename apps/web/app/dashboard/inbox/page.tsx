@@ -8,6 +8,7 @@ import { InboxSkeleton } from "@/components/inbox/inbox-skeleton";
 import { requireDashboardUser } from "@/lib/auth/routing";
 import { orpc } from "@/lib/orpc/client";
 import { getQueryClient } from "@/lib/query/get-query-client";
+import { firstName } from "@/server/messages";
 
 export const metadata: Metadata = { title: "Inbox · MarshallDesk" };
 
@@ -34,14 +35,26 @@ async function PrefetchedInbox() {
   await connection();
   // The page segment renders even when the layout's gate redirects, so the
   // page checks the session itself before fetching anything.
-  await requireDashboardUser();
-  // The workspace names the agent ("{workspace} Assistant"); conversations are mock data.
+  const user = await requireDashboardUser();
+  // The workspace seeds the agent's generated avatar; settings name it and
+  // carry its uploaded avatar.
   const queryClient = getQueryClient();
-  await queryClient.prefetchQuery(orpc.dashboard.workspace.get.queryOptions());
+  await Promise.all([
+    queryClient.prefetchQuery(orpc.dashboard.workspace.get.queryOptions()),
+    queryClient.prefetchQuery(orpc.dashboard.settings.get.queryOptions()),
+    queryClient.prefetchQuery(orpc.dashboard.conversations.list.queryOptions()),
+  ]);
 
   return (
     <HydrationBoundary state={dehydrate(queryClient)}>
-      <Inbox />
+      <Inbox
+        owner={{
+          firstName: firstName(user.name),
+          image: user.image,
+          // The same seed as the account menu's generated avatar.
+          avatarSeed: user.name || user.email,
+        }}
+      />
     </HydrationBoundary>
   );
 }

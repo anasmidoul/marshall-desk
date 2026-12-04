@@ -171,7 +171,7 @@ export function WidgetSettings() {
     // While a text field is invalid, the preview keeps the last saved text.
     agentName: errors.agentName ? settings.agentName : values.agentName.trim(),
     avatarUrl,
-    avatarSeed: workspace.id,
+    avatarSeed: settings.widgetKey,
     workspaceName: workspace.name,
     greeting: errors.greeting ? settings.greeting : values.greeting.trim(),
     suggestedQuestions: MOCK_SUGGESTED_QUESTIONS,
@@ -268,7 +268,7 @@ export function WidgetSettings() {
             avatarUrl={avatarUrl}
             hasSavedAvatar={settings.avatarUrl !== null}
             avatarUpload={avatar.state}
-            avatarSeed={workspace.id}
+            avatarSeed={settings.widgetKey}
             color={values.color}
             position={values.position}
             greeting={values.greeting}
