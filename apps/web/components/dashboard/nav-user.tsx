@@ -8,10 +8,11 @@ import {
   SunIcon,
 } from "lucide-react";
 import { useTheme } from "next-themes";
+import { useMemo } from "react";
 
 import { FormAlert } from "@/components/auth/form-alert";
 import { useSignOut } from "@/components/auth/use-sign-out";
-import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -33,8 +34,14 @@ import {
   useSidebar,
 } from "@/components/ui/sidebar";
 import { Spinner } from "@/components/ui/spinner";
+import { generatedAvatar } from "@/lib/avatar";
 
-export type DashboardUser = { id: string; name: string; email: string };
+export type DashboardUser = {
+  id: string;
+  name: string;
+  email: string;
+  image: string | null;
+};
 
 /** Up to two initials from the name ("Ada Lovelace" → "AL"), else the email's first letter. */
 export function getInitials({
@@ -50,12 +57,26 @@ export function getInitials({
   return (email.trim()[0] ?? "?").toUpperCase();
 }
 
+/** The owner's photo, or an avatar generated from their name (PRD). */
+function UserAvatar({ user }: { user: DashboardUser }) {
+  const seed = user.name || user.email;
+  const generated = useMemo(() => generatedAvatar(seed), [seed]);
+  return (
+    <Avatar className="size-9">
+      <AvatarImage
+        src={user.image ?? generated}
+        alt=""
+        referrerPolicy="no-referrer"
+      />
+      <AvatarFallback>{getInitials(user)}</AvatarFallback>
+    </Avatar>
+  );
+}
+
 function UserIdentity({ user }: { user: DashboardUser }) {
   return (
     <>
-      <Avatar>
-        <AvatarFallback>{getInitials(user)}</AvatarFallback>
-      </Avatar>
+      <UserAvatar user={user} />
       <div className="grid flex-1 text-left text-sm leading-tight">
         <span className="truncate font-medium text-foreground">
           {user.name || user.email}
@@ -111,7 +132,10 @@ export function NavUser({ user }: { user: DashboardUser }) {
         <DropdownMenu>
           <DropdownMenuTrigger
             render={
-              <SidebarMenuButton size="lg" className="aria-expanded:bg-muted" />
+              <SidebarMenuButton
+                size="account"
+                className="aria-expanded:bg-muted"
+              />
             }
           >
             <UserIdentity user={user} />

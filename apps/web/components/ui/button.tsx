@@ -1,6 +1,6 @@
 import { Button as ButtonPrimitive } from "@base-ui/react/button";
 import { cva, type VariantProps } from "class-variance-authority";
-import { cn } from "cn";
+import { cn } from "@/lib/utils";
 
 const buttonVariants = cva(
   "group/button inline-flex shrink-0 items-center justify-center rounded-lg border border-transparent bg-clip-padding text-sm font-medium whitespace-nowrap transition-all outline-none select-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 active:not-aria-[haspopup]:translate-y-px disabled:pointer-events-none disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
@@ -24,6 +24,19 @@ const buttonVariants = cva(
         glow: "rounded-full bg-ink-foreground font-semibold text-ink shadow-glow transition-[box-shadow,scale] duration-150 ease-out-expo hover:shadow-glow-strong active:scale-[0.97]",
         // Marketing surface: dark pill (secondary actions, menu trigger). Turns white while its popup is open.
         pill: "rounded-full bg-pill text-pill-foreground shadow-nav hover:-translate-y-px hover:bg-pill-hover hover:text-ink-foreground data-popup-open:bg-ink-foreground data-popup-open:text-ink",
+        // Widget surface: tinted by the nearest data-widget-color (see globals.css).
+        // The launcher and the composer's send button.
+        widget:
+          "rounded-full bg-widget text-widget-foreground shadow-md hover:bg-widget/90 focus-visible:border-widget focus-visible:ring-widget/40",
+        // Icon button on the tinted panel header.
+        "widget-header":
+          "text-widget-foreground hover:bg-widget-foreground/15 focus-visible:border-widget-foreground focus-visible:ring-widget-foreground/40 aria-expanded:bg-widget-foreground/15",
+        // A suggested question under the greeting.
+        "widget-suggestion":
+          "max-w-full justify-start rounded-xl border-widget/35 bg-transparent text-left whitespace-normal text-foreground hover:border-widget hover:bg-widget/10 focus-visible:border-widget focus-visible:ring-widget/40",
+        // Quiet text action inside the widget, such as "Talk to a human".
+        "widget-quiet":
+          "h-auto gap-1.5 px-2 py-1 text-xs text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:ring-widget/40",
       },
       size: {
         default:
@@ -37,12 +50,19 @@ const buttonVariants = cva(
         "icon-sm":
           "size-7 rounded-[min(var(--radius-md),12px)] in-data-[slot=button-group]:rounded-lg",
         "icon-lg": "size-9",
+        // The dashboard header's sidebar toggle.
+        "icon-header": "size-10 [&_svg:not([class*='size-'])]:size-5",
         // Marketing sizes: match the nav pill height, and the hero CTA.
         nav: "h-[clamp(44px,5.2vw,48px)] px-[clamp(16px,2vw,22px)] text-[clamp(13px,1.4vw,15px)] tracking-[-0.01em]",
         cta: "h-auto px-[clamp(22px,3vw,28px)] py-[clamp(11px,1.6vh,13px)] text-[clamp(13.5px,1.5vw,14.5px)]",
         "icon-nav": "size-12",
         // Auth forms: a taller control.
         form: "h-10 gap-2 px-4",
+        // A suggested question: grows with its text.
+        chip: "h-auto px-3.5 py-2",
+        // Widget launcher (56 px disc).
+        "icon-launcher":
+          "size-14 hover:-translate-y-0.5 motion-reduce:hover:translate-y-0 [&_svg:not([class*='size-'])]:size-6",
         // Inline text action (a `link` inside a sentence or beside a label): no box.
         inline: "h-auto gap-1 rounded-sm p-0 underline underline-offset-4",
       },

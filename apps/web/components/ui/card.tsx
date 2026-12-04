@@ -1,6 +1,6 @@
 import * as React from "react";
 import { cva, type VariantProps } from "class-variance-authority";
-import { cn } from "cn";
+import { cn } from "@/lib/utils";
 
 const cardVariants = cva(
   "group/card flex flex-col gap-(--card-spacing) overflow-hidden rounded-xl bg-card py-(--card-spacing) text-sm text-card-foreground ring-1 ring-foreground/10 [--card-spacing:--spacing(4)] has-data-[slot=card-footer]:pb-0 has-[>img:first-child]:pt-0 data-[size=sm]:[--card-spacing:--spacing(3)] data-[size=sm]:has-data-[slot=card-footer]:pb-0 *:[img:first-child]:rounded-t-xl *:[img:last-child]:rounded-b-xl",
@@ -8,6 +8,11 @@ const cardVariants = cva(
     variants: {
       variant: {
         default: "",
+        // Dashboard settings: edge-to-edge rows divided by hairlines.
+        rows: "gap-0 py-0 [--card-spacing:--spacing(5)]",
+        // Product: a pane that fills its column and scrolls inside. A real
+        // border, because a ring is clipped by the resizable panel around it.
+        pane: "h-full min-h-0 gap-0 border py-0 ring-0",
         // Auth pages: the roomy card that holds the form and arrives once.
         auth: "animate-reveal shadow-card [--card-spacing:--spacing(6)] motion-reduce:animate-none sm:[--card-spacing:--spacing(8)] [@media(max-height:760px)]:[--card-spacing:--spacing(5)]",
       },

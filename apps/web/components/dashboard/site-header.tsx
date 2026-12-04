@@ -10,13 +10,13 @@ export function SiteHeader() {
   const pathname = usePathname();
 
   return (
-    <header className="flex h-12 shrink-0 items-center gap-2 border-b px-4 lg:px-6">
-      <SidebarTrigger className="-ml-1" />
+    <header className="flex h-14 shrink-0 items-center gap-2 border-b px-4 lg:px-6">
+      <SidebarTrigger size="icon-header" className="-ml-2" />
       <Separator
         orientation="vertical"
-        className="mx-2 h-4 data-vertical:self-auto"
+        className="mr-2 ml-1 h-5 data-vertical:self-auto"
       />
-      <h1 className="text-base font-medium">{dashboardPageTitle(pathname)}</h1>
+      <h1 className="text-lg font-medium">{dashboardPageTitle(pathname)}</h1>
     </header>
   );
 }

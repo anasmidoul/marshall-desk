@@ -5,7 +5,7 @@ How MarshallDesk looks and how its UI is built. Tokens live in [`apps/web/app/gl
 ## Principles
 
 1. **Build on the primitives.** Next.js, Tailwind CSS v4 and shadcn/ui (Base UI) are the foundation. Every interactive element starts as a shadcn component; when it needs a new look, add a **variant** to that component's `cva` definition in `components/ui/`. Page code passes variants, and uses `className` only for layout (position, spacing, width).
-2. **Tokens, never raw values.** Colors, shadows, easing and animations are theme tokens. Components reference token utilities (`bg-pill`, `shadow-glow`), never hex codes. The one exception is Google's four-color "G" in `components/auth/google-button.tsx`, which keeps Google's brand hex fills as their guidelines require.
+2. **Tokens, never raw values.** Colors, shadows, easing and animations are theme tokens. Components reference token utilities (`bg-pill`, `shadow-glow`), never hex codes. The two exceptions are Google's four-color "G" in `components/auth/google-button.tsx`, which keeps Google's brand hex fills as their guidelines require, and syntax colors, which come from the Shiki theme in `components/widget-settings/code-block.tsx`.
 3. **One composition per screen.** The landing page is a single viewport: header, hero, stats over a video. No cards in the hero (auth forms do sit in a card).
 4. **Honest copy.** Every claim on a page must be true of the product as specified in the PRD: no invented customers, logos or metrics. Use [GLOSSARY.md](../GLOSSARY.md) terms; in product UI the agent appears under its configured name, and the label "AI" is not used.
 5. **Motion that settles.** Elements arrive once, quickly, and then stay still. Everything respects `prefers-reduced-motion`.
@@ -17,21 +17,23 @@ MarshallDesk has two visual surfaces that share fonts and primitives but not col
 | Surface       | Where                          | Look                                                                                                                   |
 | ------------- | ------------------------------ | ---------------------------------------------------------------------------------------------------------------------- |
 | **Marketing** | Landing page (`app/page.tsx`)  | Black, full-bleed video, white and charcoal pills, dot-matrix display type, soft white glow on the primary action      |
-| **Product**   | Dashboard, widget iframe, auth form column | shadcn `base-nova` neutral theme, light and dark (`next-themes`), semantic tokens; the widget is tinted by the workspace's chosen color preset |
+| **Product**   | Dashboard, widget iframe, auth form column | shadcn `base-nova` theme, light and dark (`next-themes`), semantic tokens. The widget is tinted by the workspace's chosen color preset, and the dashboard takes that color as its accent; the auth column stays neutral |
 
 The auth layout joins the two: a product form column beside a marketing panel.
 
 ## Typography
 
-| Role                                                                                   | Font | Loaded via | Used for |
-| -------------------------------------------------------------------------------------- | ---- | ---------- | -------- |
-| MarshallDesk uses the Geist family everywhere, self-hosted through `next/font/google`. |
+MarshallDesk uses the Geist family everywhere, self-hosted through `next/font/google`.
 
 | Role    | Font                                                      | Loaded in    | Used for                                        |
 | ------- | --------------------------------------------------------- | ------------ | ----------------------------------------------- |
 | UI      | **Geist** 400 / 500 / 600 (`--font-sans`)                 | Root layout  | All interface text, body copy, buttons, numbers |
-| Display | **Geist Pixel** (`--font-display` → `--font-geist-pixel`, defined in `lib/fonts.ts`) | Landing page, auth layout | Marketing headlines and stat glyphs only |
+| Display | **Geist Pixel** (`--font-display` → `--font-geist-pixel`, defined in `lib/fonts.ts`) | Root layout | Marketing headlines and stat glyphs; dashboard eyebrows and the widget header's name |
 | Code    | **Geist Mono** (`--font-mono`)                            | Root layout  | Code, embed snippets                            |
+
+### Dashboard eyebrows
+
+`Eyebrow` and `eyebrowVariants` (`components/ui/eyebrow.tsx`; `accent` by default, or `muted`) set a few uppercase words in Geist Pixel at 13 px: "Settings" above the Home title, the setup progress, "Live preview", the inbox list's waiting count and its detail groups. The one other use of the display face in product UI is the name in the widget header. Page titles, section headings, form labels and body copy stay in Geist.
 
 ### Marketing type scale
 
@@ -69,11 +71,55 @@ Defined in the `@theme` block of `globals.css`; each becomes a Tailwind utility 
 
 ### Product tokens
 
-The shadcn semantic tokens (`background`, `foreground`, `primary`, `secondary`, `muted`, `accent`, `destructive`, `border`, `input`, `ring`, `card`, `popover`, `sidebar-*`, `chart-*`) in the `base-nova` neutral palette, with light values in `:root` and dark values in `.dark`. Product UI uses only these.
+The shadcn semantic tokens (`background`, `foreground`, `primary`, `secondary`, `muted`, `accent`, `destructive`, `border`, `input`, `ring`, `card`, `popover`, `sidebar-*`, `chart-*`) in the `base-nova` neutral palette, with light values in `:root` and dark values in `.dark`. Product UI uses these plus the accent, status and code tokens below. Landing and auth pages stay monochrome.
+
+### Dashboard accent
+
+The workspace's widget color is the dashboard's accent. `DashboardAccentProvider` (`components/dashboard/accent-provider.tsx`) sets `data-accent` on a wrapper (for the server render) and on `<html>` (for sheets, dialogs and menus), and removes it on leaving the dashboard. Widget settings previews an unsaved color across the whole dashboard and returns to the saved one when you leave the page.
+
+All eight presets become the accent. On `orange` and `green`, `primary-foreground` is a dark shade, as in the widget; `slate` lightens to slate-500 in dark mode so it stays visible.
+
+| Token          | Under `data-accent`                        | Use                                                                                  |
+| -------------- | ------------------------------------------ | ------------------------------------------------------------------------------------ |
+| `primary`, `ring`, `sidebar-primary`, `sidebar-ring` | the accent           | Primary buttons, switch, focus rings, brand disc, owner bubbles, selected tiles       |
+| `primary-text` | a darker shade (lighter in dark mode)      | Accent-colored text: active nav item, eyebrows, the next setup step                   |
+| `primary-soft` | a soft fill                                | Active nav item, selected conversation, the next setup step                           |
+| `surface-tint` | a few percent of accent on `background`    | The page behind the cards on Home and Inbox. Cards and panes keep `card`             |
+
+Outside the dashboard these three fall back to `foreground`, `muted` and `background`.
 
 ### Widget color presets
 
-The widget is tinted with one of eight presets the owner picks (PRD): blue, indigo, violet, pink, red, orange, green, slate. Exact values are set when the widget is built; they will be added here as tokens.
+The widget is tinted with one of eight presets the owner picks (PRD); there is no custom hex. Any element with `data-widget-color="<preset>"` sets `--widget` and `--widget-foreground` for itself and its children (rules at the end of `globals.css`); inside it, use the `bg-widget`, `text-widget-foreground`, `border-widget` and `ring-widget` utilities.
+
+| Preset   | Value (`--widget`)               |
+| -------- | -------------------------------- |
+| `blue`   | Tailwind blue-600, `oklch(0.546 0.245 262.881)` |
+| `indigo` | Tailwind indigo-600, `oklch(0.511 0.262 276.966)` |
+| `violet` | Tailwind violet-600, `oklch(0.541 0.281 293.009)` |
+| `pink`   | Tailwind pink-600, `oklch(0.592 0.249 0.584)` |
+| `red`    | Tailwind red-600, `oklch(0.577 0.245 27.325)` |
+| `orange` | Tailwind orange-600, `oklch(0.646 0.222 41.116)` |
+| `green`  | Tailwind green-600, `oklch(0.627 0.194 149.214)` |
+| `slate`  | Tailwind slate-700, `oklch(0.372 0.044 257.287)` |
+
+`--widget-foreground` is near-white, except dark on `orange` and `green` (`WIDGET_DARK_TEXT`). The values are literal because Tailwind v4 drops theme variables nothing uses.
+
+### Status tokens
+
+Color beyond the accent is kept for two things; there is no orange or amber status. Values for light and dark are in `:root` and `.dark`.
+
+| Tokens                           | Meaning                                  |
+| -------------------------------- | ---------------------------------------- |
+| `success` / `success-foreground` | A source is Ready                        |
+| `destructive`                    | Failed                                   |
+| `online`                         | The dot on the agent switch while it's on |
+
+Conversation states are told apart by the accent and neutrals only: Waiting is a solid `primary` badge (the one that needs the owner), Human an accent outline, Agent and Closed grey.
+
+### Code tokens
+
+`code` and `code-muted` are the install snippet's dark surface and line numbers, the same in both themes.
 
 ## Elevation and effects
 
@@ -84,10 +130,13 @@ The widget is tinted with one of eight presets the owner picks (PRD): blue, indi
 | `shadow-card`          | 1 px contact shadow + wide soft drop    | Auth card                                       |
 | `shadow-glow`          | white ring + 22 px and 44 px white blur | Primary CTA at rest                             |
 | `shadow-glow-strong`   | stronger version                        | Primary CTA on hover                            |
+| `shadow-widget`        | 1 px contact shadow + deep soft drop    | The widget panel                                |
 | `text-shadow-headline` | `0 2px 28px rgb(0 0 0 / 0.4)`           | Headline legibility over bright video frames    |
 | `text-shadow-body`     | `0 1px 14px rgb(0 0 0 / 0.35)`          | Subhead legibility                              |
 
 `bg-dot-matrix` is a utility, not a token: a faint 14 px dot grid in `foreground` that fades from the center, behind the auth card.
+
+Two utilities support the widget color: `bg-widget-wash` (a soft glow behind the preview; needs a `data-widget-color` ancestor) and `bg-agent-avatar` (the background of a tinted generated avatar: the widget color inside the widget, `primary` elsewhere, lighter toward the top). `--widget-foreground` is near-white except on `orange` and `green`, which take dark text.
 
 **Radius:** pills and discs are fully round; the mobile menu sheet is 28 px; product UI follows the shadcn scale (`--radius: 0.625rem`).
 
@@ -132,7 +181,24 @@ The widget is tinted with one of eight presets the owner picks (PRD): blue, indi
 | Component                   | Variant / prop                     | Look                                         | Used for                                                                                                               |
 | --------------------------- | ---------------------------------- | -------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
 | `Button` / `buttonVariants` | `variant="link"` + `size="inline"` | Underlined link text with no box (`h-auto`, no padding) | Text actions inside a sentence or beside a label: "Forgot your password?", "Use a different email", "Not you? Log out" |
-
+| `Button`                    | `variant="widget"` + `size="icon-launcher"` (56 px) or `"icon"` | Round, filled with the widget preset; the launcher lifts slightly on hover, still with reduced motion | Widget launcher and send button |
+| `Button`                    | `variant="widget-header"` / `"widget-suggestion"` + `size="chip"` / `"widget-quiet"` | Icon button on the tinted header; suggested question outlined in the widget color, growing with its text; quiet text action | Inside the widget panel ("Talk to a human") |
+| `RadioGroupItem`            | `variant="swatch"`                 | Round `bg-widget` disc with a dot; `ring-widget` with offset when selected | Color preset picker (set `data-widget-color` on each item) |
+| `RadioGroupItem`            | `variant="tile"` + `label`         | Picture choice: the children above the label and a radio dot; the selected tile is ringed in `primary` | Widget position |
+| `Card`                      | `variant="rows"`                   | No outer padding; rows divided by hairlines | Widget settings sections |
+| `SidebarMenuButton`         | `size="nav"` / `"account"`         | 44 px row with a 20 px icon, `primary-soft` when active; 56 px row for a 36 px avatar. Both are 44 px squares in the icon rail | Dashboard sidebar |
+| `Button`                    | `size="icon-header"`               | 40 px square with a 20 px icon | Sidebar toggle in the page header |
+| `FieldGroup` + `Field`      | `variant="rows"` + `orientation="row"` | Label and hint left, control right once the group is 38 rem wide | Widget settings rows |
+| `Bubble`                    | `variant="widget"` / `"widget-reply"` | Filled with the widget preset / `muted`; large radius | Visitor / agent messages inside the widget |
+| `InputGroup`                | `variant="composer"`               | A disabled Send button doesn't dim the box | Inbox reply box |
+| `Badge`                     | `variant="default"` / `"accent-outline"` / `"secondary"` / `"muted"` | Solid accent; accent outline; grey | Waiting / Human / Agent / Closed |
+| `Badge`                     | `variant="success"`                | Soft green pill | A Ready source |
+| `Badge`                     | `variant="widget-note"`            | Centered outlined pill that wraps | "Answers only from our knowledge base" in the widget |
+| `Alert`                     | `variant="accent"`                 | `primary-soft` fill with an accent hairline | The Waiting notice above the reply box |
+| `Bubble`                    | `variant="outline-card"`           | Hairline, no fill | The agent's messages in the inbox thread |
+| `Card`                      | `variant="pane"`                   | Fills its column, no padding, a real border (a ring would be clipped by the resizable panel) | Inbox panes |
+| `ResizableHandle`           | `variant="gap"`                    | Transparent gap between card panes, with a grip on hover | Inbox |
+| `Bubble`                    | `variant="strong"` / `"attachment"` | Primary fill with re-colored links and inline code; image bubble without padding | Owner messages; image attachments |
 | `Card`                      | `variant="auth"`                    | Standard card radius, roomy padding, `shadow-card`, one entrance   | The auth form                                                                                                          |
 | `Button`                    | `size="form"`                       | 40 px, standard radius                           | Every auth button                                                                                                      |
 | `Button`                    | `variant="outline-card"`             | Outline button filled with the card color    | "Continue with Google"                                                                                                 |
@@ -140,6 +206,8 @@ The widget is tinted with one of eight presets the owner picks (PRD): blue, indi
 | `InputOTP`                  | `size="form"`                        | Separate 40 px high boxes spanning the field width, `rounded-lg` like the buttons | One-time codes |
 | `InputGroup`                | `variant="form"`                     | 40 px field with an addon inside its edge    | Password fields with the show / hide button |
 | `FieldGroup`                | `variant="auth"`                     | Tighter gaps below 760 px of height          | Every auth form |
+
+The widget variants only make sense inside a `data-widget-color` ancestor.
 
 Links that look like buttons use `cn(buttonVariants(...))` on Next.js `<Link>`: `cva` output is not merged, so without `cn` a base class such as `border-transparent` can override the variant's (`Button` merges through `cn` itself). Base UI composes with the `render` prop, not `asChild`.
 
@@ -206,16 +274,16 @@ Sign-in, sign-up, verify email, forgot password, reset password and onboarding s
 
 ## Dashboard shell
 
-The owner's dashboard (`app/dashboard/`) is the shadcn sidebar layout on the product surface: base-nova neutral, light and dark.
+The owner's dashboard (`app/dashboard/`) is the shadcn sidebar layout on the product surface: base-nova with the workspace's accent, light and dark.
 
 - **Theme:** `next-themes` (`components/theme-provider.tsx` in the root layout, `attribute="class"`, default `system`) toggles the `.dark` class, which switches the semantic tokens to their `.dark` values. The choice (Light, Dark, System) lives in the user menu and is saved in `localStorage`; auth pages follow it too. The landing page keeps its fixed dark brand look.
 
-- **Layout** (`app/dashboard/layout.tsx`): `TooltipProvider` → `SidebarProvider` → `AppSidebar collapsible="icon"` + `SidebarInset` (header, then the page). The session gate (`requireDashboardUser()`) and the `sidebar_state` cookie are read in an async component under `<Suspense>`; the fallback, `DashboardShellSkeleton`, is the static shell.
-- **Sidebar:** 16 rem expanded; collapses to a 3 rem icon rail on desktop (trigger button or Cmd/Ctrl+B) and becomes an off-canvas sheet below 768 px. The collapsed state is saved in the `sidebar_state` cookie and restored on reload. Nav items show tooltips only in the icon rail.
-- **Header of the sidebar:** product `BrandMark` (`size="sm"`, links to `/dashboard`) and the "MarshallDesk" wordmark; only the mark stays in the icon rail, centered on the nav icons' axis.
-- **Navigation:** Home (`/dashboard`, `HouseIcon`) and Inbox (`/dashboard/inbox`, `InboxIcon`), defined once in `components/dashboard/nav-items.ts`. Home is active only on `/dashboard` exactly; other items also match their sub-paths. Tapping an item closes the mobile sheet.
-- **User menu (footer):** avatar with initials (up to two from the name, else the email's first letter), name and email in `foreground` (the email at 70% opacity); the menu holds a Theme submenu (Light, Dark, System) and "Log out". It stays open while signing out (spinner on the item); a failure shows as a `FormAlert` in the menu and the owner stays put.
-- **Page header:** 48 px; sidebar trigger, vertical separator, the active item's title.
+- **Layout** (`app/dashboard/layout.tsx`): `TooltipProvider` → `SidebarProvider` → `AppSidebar collapsible="icon" variant="inset"` + `SidebarInset` (header, then the page). From `md`, the content is a rounded panel (`rounded-xl`, 8 px margin, `shadow-sm`) on the sidebar background; `overflow-clip` rounds its corners without breaking `sticky` children. The session gate (`requireDashboardUser()`) and the `sidebar_state` cookie are read in an async component under `<Suspense>`; the fallback, `DashboardShellSkeleton`, is the static shell.
+- **Sidebar:** 16 rem expanded; collapses to a 3.75 rem icon rail on desktop (trigger button or Cmd/Ctrl+B), with the same space left and right of the icons, and becomes an off-canvas sheet below 768 px. The collapsed state is saved in the `sidebar_state` cookie and restored on reload. Nav items show tooltips only in the icon rail.
+- **Header of the sidebar:** product `BrandMark` (`size="md"`, links to `/dashboard`) and the "MarshallDesk" wordmark; only the mark stays in the icon rail. The mark, the nav icons and the user's avatar share one center line, expanded or collapsed.
+- **Navigation:** Home (`/dashboard`, `HouseIcon`) and Inbox (`/dashboard/inbox`, `InboxIcon`), defined once in `components/dashboard/nav-items.ts`. Home is active only on `/dashboard` exactly; other items also match their sub-paths. Items are 44 px high with 20 px icons (`SidebarMenuButton size="nav"`), 8 px apart. Tapping an item closes the mobile sheet.
+- **User menu (footer):** a 36 px avatar (the account's photo when the sign-in provider gives one, else a DiceBear `glass` avatar generated from the name; initials only if the image fails), name and email in `foreground` (the email at 70% opacity); the menu holds a Theme submenu (Light, Dark, System) and "Log out". It stays open while signing out (spinner on the item); a failure shows as a `FormAlert` in the menu and the owner stays put.
+- **Page header:** 56 px; sidebar trigger (`Button size="icon-header"`), vertical separator, the active item's title (`text-lg`).
 - **Pages:** content padded `p-4` / `lg:p-6`. Empty and placeholder states use `Empty` (`components/ui/empty.tsx`, no border) with an icon `EmptyMedia`, a short title and one honest line about what comes next. Each page runs `requireDashboardUser()` itself in an async component under `<Suspense>`: the layout's gate doesn't stop the page segment from rendering.
 - **Errors:** `app/dashboard/error.tsx` renders inside the shell (sidebar and header stay): an `Empty` with "This page didn't load" and "Try again", which resets failed TanStack queries and calls `retry()`. A `useSuspenseQuery` that fails lands here.
 - **Not found:** `app/not-found.tsx` covers every unmatched URL: brand link top-left, an `Empty` with "Page not found", "Go to your dashboard" (`default`) and "Back to home" (`outline`).
@@ -223,12 +291,42 @@ The owner's dashboard (`app/dashboard/`) is the shadcn sidebar layout on the pro
 | File (`components/dashboard/`) | Role                                               |
 | ------------------------------ | -------------------------------------------------- |
 | `app-sidebar.tsx`              | Sidebar: brand header, navigation, user menu       |
+| `accent-provider.tsx`          | Dashboard accent from the widget color             |
 | `nav-items.ts`                 | Nav items, active matching, page titles            |
 | `nav-main.tsx`                 | Nav links with active state and icon-rail tooltips |
 | `nav-user.tsx`                 | Footer user menu and sign-out                      |
 | `site-header.tsx`              | Page header inside `SidebarInset`                  |
 | `dashboard-shell-skeleton.tsx` | Suspense fallback shaped like the shell            |
-| `workspace-home.tsx`           | Home: workspace name and setup placeholder         |
+| `components/widget-settings/`  | Home: Widget settings (see below)                  |
+| `components/inbox/`            | Inbox (see below)                                  |
+
+## Widget settings (Home)
+
+`/dashboard` (the "Home" nav item) is the owner's widget settings page. For now it runs on mock data (`components/widget-settings/mock-data.ts`) except the workspace name, which comes from `dashboard.workspace.get`.
+
+- **Style:** plain: Geist titles and copy, a `surface-tint` page behind the cards. Color marks the accent or a status; decoration is kept to the widget preview and the position pictures.
+- **Layout:** the title "Widget" with its one-line description and the agent switch card beside it; the setup checklist across the full width; then, once the page itself is 56 rem wide (container query `@4xl/settings`, so the sidebar counts), settings beside a sticky preview (`top-6`). The preview column is always 25 rem, because the widget never grows; the settings column takes the rest, up to a 110 rem page. Narrower, a "Preview" button opens the preview in a bottom `Sheet`, which from `sm` is centered and 28 rem wide.
+- **Setup checklist:** "Get your widget live": Add a source, Add an allowed domain, Install the snippet, side by side once the page is wide enough, each with a one-line hint. Each links to its section; done steps get a filled check and a strikethrough, and the next step is highlighted in `primary-soft`. The card disappears once all three are done. Mock: copying the snippet stands in for the widget's first load on a site.
+- **Sections** (`SettingsSection`: heading and one line above a `rows` card): Appearance (agent name with counter, avatar with a drop zone and a generated `glass` avatar as fallback, eight accent swatches, position tiles, greeting with counter), Knowledge base (drop zone for PDF, Markdown, TXT; text sources in a `Dialog`; rows show Processing as `secondary` with a spinner, Ready as `success` with a check, Failed as `destructive` with the reason underneath), Allowed domains (normalized, duplicates rejected; localhost "Always allowed"), Install (the snippet one attribute per line in a `CodeBlock` labelled "index.html", with "Copy snippet" announced through `aria-live`). The agent switch card states On, Off or waiting for a Ready source. The snippet's script URL is a placeholder until the production domain is decided.
+- **Position tiles:** at most 28 rem for the pair; each holds a `PositionPicture`, a 7.5 rem page where the open widget takes most of the room in that corner, in the chosen color, with the page's text on the other side.
+- **Code block:** `CodeBlock` highlights with Shiki (`shiki/core`, the HTML grammar and `github-dark-default` only, JavaScript regex engine) on `bg-code`, with line numbers.
+- **Saving:** appearance, agent and greeting are a draft: a sticky "Unsaved changes" bar with Discard and Save (also Cmd/Ctrl+S); "Settings saved" is announced. Knowledge sources and domains apply right away, and their cards say so.
+- **Preview:** a plain browser frame (dots and the first allowed domain) holding the widget in the chosen corner; the launcher opens and closes the panel. A toggle switches between "New visitor" (greeting and suggested questions) and "After a message" (a sample exchange; the questions are gone). With the agent off, the header shows the workspace name and "A person will reply here", and suggested questions, the sample reply and "Talk to a human" are hidden (PRD).
+- **Widget look:** a rounded panel with `shadow-widget`; a flat `bg-widget` header with a tinted agent avatar, the name in Geist Pixel and a dot beside "Replies right away"; a centered note "Answers only from our knowledge base" (agent on); large-radius bubbles; suggested questions outlined in the widget color; a rounded composer; a flat round launcher.
+- **Widget components** (`components/widget/`): presentational, prop-driven (`agentName`, `avatarUrl`, `greeting`, `suggestedQuestions`, `color`, `position`, `agentOn`), and must sit inside `data-widget-color`. The embed iframe reuses them in milestone 2.
+
+## Inbox
+
+`/dashboard/inbox` is the shadcn **Mail** example (removed from shadcn's repo in October 2025; ported from its last version at `shadcn-ui/ui@84bd724d97`, `apps/www/app/(app)/examples/mail/`) rebuilt on base-nova. Its folder nav and account switcher are dropped (the app sidebar navigates); the list, reading pane and reply box became the conversation list, thread and composer, plus a visitor details pane. It runs on mock data (`components/inbox/mock-data.ts`) except the workspace name, which names the agent "{workspace} Assistant".
+
+- **Frame:** the page fills the area under the 56 px header (`h-[calc(100svh-3.5rem)]`, `md:h-[calc(100svh-4.5rem)]` for the inset panel's 8 px margins) on `surface-tint`, with `contain-inline-size` so its content can't widen the dashboard's `<main>`. Each pane is a `Card variant="pane"` in the normal card color, 12 px apart, with 16 px around (8 px on a phone). Pane headers are `h-16`.
+- **Layout by the inbox's own width** (not the viewport's, since the sidebar may be open): under 700 px one column (list → thread with a back button, details in a `Sheet`); 700–1099 px list and thread, details in a `Sheet`; from 1100 px three `Resizable` panes: list 340 px (min 300), thread (min 400), details 300 px (280–400, collapsible from the toolbar). Sizes are pixels (react-resizable-panels v4: numbers are px, strings %); the layout is saved in `localStorage`.
+- **Selection** is `?conversation=<id>`, written with the History API. Beside the list, the first conversation opens by default; acting on it pins it in the URL so it stays open when the list re-sorts.
+- **List:** headed by an eyebrow ("2 waiting for you" or "Nobody waiting") over "Conversations"; tabs Open (Waiting, Agent, Human), Waiting (with its count), Closed; search over visitor and message text. Waiting sorts first, then newest activity. Rows: avatar, visitor, relative time, sender-prefixed preview or "Visitor is typing…", unread dot, state badge. The selected row is `primary-soft`. The list is a listbox with roving focus (arrows, Home, End).
+- **Thread:** visitor messages `muted` on the left; the agent `outline-card` and the owner `strong` on the right, each with its avatar and name; agent and owner text through Streamdown. Consecutive messages from one author within 5 minutes group. System events (handoff, takeover, hand back, close) are centered muted lines. Agent answers show a collapsible "N sources" list (the chunks used); declines carry a "Declined: off-topic" badge; image attachments open in a `Dialog`; a typing indicator stays still under reduced motion.
+- **Actions by state:** Waiting shows the `accent` notice with Take over above the reply box, plus Hand back and Close in the header; Agent: Take over, Close; Human: Hand back to {agent}, Close; Closed: none, and the composer is replaced by a note. Hand back is disabled while the agent is off. Labels collapse to icons with tooltips in a narrow thread.
+- **Composer:** "Reply to {visitor}…"; in Agent it says "Sending takes over from {agent}" (in Waiting the notice says so), and sending is the takeover. Cmd/Ctrl+Enter sends; images (PNG, JPEG, GIF, WebP, up to 10 MB) attach as a removable chip; a counter appears from 3,600 characters and sending stops above 4,000.
+- **Visitor details:** a large generated avatar (DiceBear `glass`, seeded by the visitor's ID, the same one as in the list and thread) over the visitor's name and "Anonymous visitor"; then two eyebrow groups of properties, name left and value right, divided by hairlines: location, local time (ticking) and timezone, language, device, page, referrer; and the conversation's start, state and message count. No tags, assignees or ticket fields.
 
 ## Voice
 

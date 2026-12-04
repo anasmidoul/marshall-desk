@@ -4,6 +4,8 @@ export type SessionUser = {
   name: string;
   email: string;
   emailVerified: boolean;
+  /** The account's photo, when the sign-in provider gives one. */
+  image?: string | null;
 };
 
 export type Session = { user: SessionUser };

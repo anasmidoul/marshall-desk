@@ -146,13 +146,14 @@ stateDiagram-v2
 - Google may create a new account; it supplies the owner's name and a verified email. Google uses the owner's own OAuth credentials before deployment.
 - The owner's name is required at sign-up.
 - After sign-up and verification, one first-run step asks "What's your business called?"; the answer creates the workspace and becomes its name.
-- The owner sets their display first name and photo in settings. Without a photo, an avatar is generated from the name with DiceBear (`notionists` style, generated locally).
+- The owner sets their display first name and photo in settings. Without a photo, an avatar is generated from the name with DiceBear (`glass` style, generated locally).
 
 ### Widget
 
 - Installed with one script snippet. The loader (`/widget.js`, its own tiny build) adds an iframe pointing at `/embed/{widgetKey}`, where the widget key is a public random identifier, not a database ID. The iframe is part of the Next.js app, so it shares the design system and deploy.
 - Fully responsive; must work well on phones.
 - Loads only on the workspace's **allowed domains** (a list; `localhost` always allowed). The dashboard preview always works. Allowed domains are a product control, not a security boundary.
+- While the agent is on, a note above the messages says it answers only from the knowledge base.
 - Opening the widget shows the **greeting** as the first message, followed by up to four **suggested questions** as chips. Tapping a chip sends it immediately as the visitor's message; the chips disappear after the first message.
 - A "Talk to a human" action is always visible while the agent is on, and hidden while it's off.
 - Shows who is replying: the agent's name and avatar, or the owner's first name and photo. The agent is not labelled "AI".
@@ -175,7 +176,7 @@ The settings page is split roughly 60–70% settings and 30–40% live widget pr
 
 ### Visitors
 
-- Visitors are anonymous and never sign up.
+- Visitors are anonymous and never sign up. Each gets a generated avatar (DiceBear `glass`, generated locally), so conversations are easy to tell apart.
 - **Visitor details** are captured and shown beside the conversation: country and city, timezone and local time, browser language, device (browser and OS), the page URL they're chatting from, and the referrer.
 - Country and city come from Vercel's geolocation of the request; timezone, local time, language, page and referrer are reported by the widget. The raw IP address is never stored.
 - A visitor returning on the same browser resumes their open conversation.
