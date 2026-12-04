@@ -109,3 +109,21 @@ export function WidgetConversationMessage({
       return <WidgetNotice>{systemText(message)}</WidgetNotice>;
   }
 }
+
+/** "Tess is typing…" under the conversation: three dots, still under reduced motion. */
+export function WidgetTypingIndicator({ name }: { name: string }) {
+  return (
+    <p className="flex items-center gap-2 px-1 text-xs text-muted-foreground">
+      <span className="flex h-4 items-center gap-1" aria-hidden>
+        {[0, 160, 320].map((delay) => (
+          <span
+            key={delay}
+            className="size-1.5 animate-bounce rounded-full bg-muted-foreground motion-reduce:animate-none"
+            style={{ animationDelay: `${delay}ms` }}
+          />
+        ))}
+      </span>
+      {name} is typing…
+    </p>
+  );
+}

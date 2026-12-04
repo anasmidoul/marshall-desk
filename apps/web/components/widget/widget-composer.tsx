@@ -16,6 +16,10 @@ type WidgetComposerProps = {
   disabled?: boolean;
   placeholder?: string;
   textareaRef?: Ref<HTMLTextAreaElement>;
+  /** The visitor typed (a keystroke that leaves text in the box). */
+  onTyping?: () => void;
+  /** The visitor stopped: the box was emptied, sent or left. */
+  onStopTyping?: () => void;
 };
 
 /** The visitor's message box: Enter sends, Shift+Enter starts a new line. */
@@ -24,6 +28,8 @@ export function WidgetComposer({
   disabled = false,
   placeholder = "Write a message…",
   textareaRef,
+  onTyping,
+  onStopTyping,
 }: WidgetComposerProps) {
   const counterId = useId();
   const [value, setValue] = useState("");
@@ -35,6 +41,7 @@ export function WidgetComposer({
   const send = async () => {
     if (!canSend) return;
     const body = value;
+    onStopTyping?.();
     setSending(true);
     setValue("");
     try {
@@ -74,7 +81,12 @@ export function WidgetComposer({
         value={value}
         placeholder={placeholder}
         disabled={disabled}
-        onChange={(event) => setValue(event.target.value)}
+        onChange={(event) => {
+          setValue(event.target.value);
+          if (event.target.value.trim() === "") onStopTyping?.();
+          else onTyping?.();
+        }}
+        onBlur={onStopTyping}
         onKeyDown={onKeyDown}
         // 16 px on phones so iOS doesn't zoom into the field.
         className="field-sizing-content max-h-32 min-h-9 flex-1 resize-none self-center bg-transparent py-2 text-base outline-none placeholder:text-muted-foreground disabled:cursor-not-allowed sm:text-sm"

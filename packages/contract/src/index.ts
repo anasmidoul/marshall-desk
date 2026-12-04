@@ -286,6 +286,17 @@ export const widgetConversationSchema = z.object({
   messages: z.array(messageSchema),
 });
 
+/** A short-lived owner room ticket for the realtime Worker (ADR 0007). */
+export const roomTicketSchema = z.object({
+  token: z.string(),
+  /** Connect before this (about 60 s). */
+  expiresAt: z.iso.datetime(),
+  /** Room name: the workspace ID, or `<workspaceId>.<conversationId>`. */
+  room: z.string(),
+  party: z.enum(["workspace", "conversation"]),
+});
+export type RoomTicket = z.infer<typeof roomTicketSchema>;
+
 const visitorErrors = {
   VISITOR_UNAUTHORIZED: {
     message: "This conversation expired. Reload to continue.",
@@ -437,6 +448,20 @@ export const contract = {
         .errors(conversationErrors)
         .input(conversationIdInputSchema)
         .output(z.object({ ok: z.literal(true) })),
+    },
+    realtime: {
+      ticket: oc
+        .route({
+          method: "POST",
+          path: "/dashboard/realtime/ticket",
+          summary: "Mint a room ticket for the realtime Worker",
+          description:
+            "Without conversationId: the workspace room. With it: that conversation's room, after checking it belongs to the workspace.",
+          tags: ["Realtime"],
+        })
+        .errors(conversationErrors)
+        .input(z.object({ conversationId: z.uuid().optional() }).default({}))
+        .output(roomTicketSchema),
     },
     avatar: {
       presign: oc

@@ -1,0 +1,5 @@
+# Copy to .dev.vars for `wrangler dev`. In production, set these on the Worker.
+APP_ORIGIN=http://localhost:3000
+VISITOR_JWT_SECRET=
+REALTIME_TICKET_SECRET=
+REALTIME_PUBLISH_SECRET=

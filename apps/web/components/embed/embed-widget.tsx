@@ -24,6 +24,7 @@ import {
   CLOSED_NOTICE,
   WidgetConversationMessage,
   WidgetNotice,
+  WidgetTypingIndicator,
 } from "@/components/widget/widget-messages";
 import {
   WidgetAgentMessage,
@@ -35,21 +36,25 @@ import {
   WidgetVisitorMessage,
   type WidgetIdentity,
 } from "@/components/widget/widget-panel";
-import { widgetClient, widgetOrpc } from "@/lib/orpc/widget-client";
+import { widgetOrpc } from "@/lib/orpc/widget-client";
 import { cn } from "@/lib/utils";
 
+import { playChime, unlockChime } from "./chime";
 import {
   listenToHost,
   postToHost,
   readHostDetails,
   type HostDetails,
 } from "./host";
+import {
+  mergeConversation,
+  useLiveConversation,
+  type ConversationData,
+} from "./use-live-conversation";
 import { VisitorSession, type VisitorSessionState } from "./visitor-session";
 
 /** Matches the panel's exit transition (duration-200). */
 const CLOSE_MS = 200;
-/** STOPGAP(PR3): polling until realtime. */
-const POLL_MS = 3000;
 
 // The hash is read once; it doesn't change while the iframe lives.
 let hostDetails: HostDetails | undefined;
@@ -119,13 +124,78 @@ export function EmbedWidget({ widgetKey, referrerOrigin }: EmbedWidgetProps) {
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const launcherRef = useRef<HTMLDivElement>(null);
 
-  // Tell the loader where to sit, and follow its viewport reports.
+  // Replies that arrive while the host tab is unfocused chime and count as
+  // unread ("(N) title" on the host page, kept by the loader). The loader
+  // reports the host's focus; opening the panel, or refocusing the host with
+  // the panel open, reads them.
+  const [unread, setUnread] = useState(0);
+  const hostFocused = useRef(true);
+  const openRef = useRef(false);
+  useEffect(() => {
+    openRef.current = open;
+  });
+
+  // Tell the loader where to sit, and follow its viewport and focus reports.
   useEffect(() => {
     if (!host) return;
-    const stop = listenToHost(host, (message) => setPhone(message.phone));
+    const stop = listenToHost(host, (message) => {
+      switch (message.type) {
+        case "viewport":
+          setPhone(message.phone);
+          break;
+        case "hostFocus":
+          hostFocused.current = message.focused;
+          if (message.focused && openRef.current) setUnread(0);
+          break;
+      }
+    });
     postToHost(host, { type: "ready", position: config.position });
     return stop;
   }, [host, config.position]);
+
+  // Opened on its own (no loader): the iframe's document is the host.
+  useEffect(() => {
+    if (!host || (host.hostOrigin && window.parent !== window)) return;
+    const sync = () => {
+      hostFocused.current =
+        document.visibilityState === "visible" && document.hasFocus();
+      if (hostFocused.current && openRef.current) setUnread(0);
+    };
+    sync();
+    window.addEventListener("focus", sync);
+    window.addEventListener("blur", sync);
+    document.addEventListener("visibilitychange", sync);
+    return () => {
+      window.removeEventListener("focus", sync);
+      window.removeEventListener("blur", sync);
+      document.removeEventListener("visibilitychange", sync);
+    };
+  }, [host]);
+
+  useEffect(() => {
+    if (host) postToHost(host, { type: "unread", count: unread });
+  }, [host, unread]);
+
+  // Browsers allow sound only after an interaction inside the iframe.
+  useEffect(() => {
+    const unlock = () => unlockChime();
+    window.addEventListener("pointerdown", unlock, true);
+    window.addEventListener("keydown", unlock, true);
+    return () => {
+      window.removeEventListener("pointerdown", unlock, true);
+      window.removeEventListener("keydown", unlock, true);
+    };
+  }, []);
+
+  const live = useLiveConversation({
+    session,
+    state,
+    onReply: () => {
+      if (hostFocused.current) return;
+      setUnread((count) => count + 1);
+      playChime();
+    },
+  });
 
   const refused = state.status === "refused";
   useEffect(() => {
@@ -137,6 +207,7 @@ export function EmbedWidget({ widgetKey, referrerOrigin }: EmbedWidgetProps) {
     if (host) postToHost(host, { type: "layout", layout: "open" });
     setPanelMounted(true);
     setOpen(true);
+    setUnread(0);
   }, [host]);
 
   const closePanel = useCallback(() => {
@@ -166,21 +237,20 @@ export function EmbedWidget({ widgetKey, referrerOrigin }: EmbedWidgetProps) {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [open, phone, closePanel]);
 
-  // The conversation, once there is one. Realtime (PR 3) writes to this key.
+  // The conversation, once there is one. Realtime events patch this key.
   const conversationId = state.status === "ready" ? state.conversationId : null;
   const conversationKey = widgetOrpc.widget.conversation.queryKey();
   const conversation = useQuery({
     ...widgetOrpc.widget.conversation.queryOptions(),
     enabled: conversationId !== null,
-    // STOPGAP(PR3): polling until realtime. Remove with these two options.
-    refetchInterval: open ? POLL_MS : false,
-    refetchOnWindowFocus: open ? "always" : false,
   });
 
   const sendMessage = useMutation(
     widgetOrpc.widget.sendMessage.mutationOptions({
       onSuccess: ({ session: token, ...data }) => {
-        queryClient.setQueryData(conversationKey, data);
+        queryClient.setQueryData<ConversationData>(conversationKey, (current) =>
+          mergeConversation(current, data),
+        );
         if (token && data.conversation) {
           session?.setConversation(data.conversation.id, token);
         }
@@ -189,7 +259,10 @@ export function EmbedWidget({ widgetKey, referrerOrigin }: EmbedWidgetProps) {
   );
   const requestHuman = useMutation(
     widgetOrpc.widget.requestHuman.mutationOptions({
-      onSuccess: (data) => queryClient.setQueryData(conversationKey, data),
+      onSuccess: (data) =>
+        queryClient.setQueryData<ConversationData>(conversationKey, (current) =>
+          mergeConversation(current, data),
+        ),
     }),
   );
 
@@ -249,9 +322,18 @@ export function EmbedWidget({ widgetKey, referrerOrigin }: EmbedWidgetProps) {
                 sendMessage.isPending ? sendMessage.variables.body : null
               }
               sendFailed={sendMessage.isError}
+              ownerTyping={live.ownerTyping}
               onSend={send}
             />
             <div className="flex shrink-0 flex-col gap-2 border-t p-3">
+              {live.status === "reconnecting" && (
+                <p
+                  role="status"
+                  className="text-center text-xs text-muted-foreground"
+                >
+                  Reconnecting…
+                </p>
+              )}
               {config.agentOn && (
                 <WidgetTalkToHuman
                   disabled={
@@ -283,6 +365,13 @@ export function EmbedWidget({ widgetKey, referrerOrigin }: EmbedWidgetProps) {
                       : undefined
                   }
                   onSend={send}
+                  // A Closed conversation's room has nobody to tell.
+                  onTyping={
+                    conversation.data?.conversation?.state === "closed"
+                      ? undefined
+                      : live.startTyping
+                  }
+                  onStopTyping={live.stopTyping}
                 />
               )}
             </div>
@@ -302,9 +391,6 @@ export function EmbedWidget({ widgetKey, referrerOrigin }: EmbedWidgetProps) {
   );
 }
 
-type ConversationData =
-  Awaited<ReturnType<typeof widgetClient.widget.conversation>> | undefined;
-
 function EmbedConversation({
   identity,
   greeting,
@@ -313,15 +399,18 @@ function EmbedConversation({
   data,
   pendingBody,
   sendFailed,
+  ownerTyping,
   onSend,
 }: {
   identity: WidgetIdentity;
   greeting: string;
   suggestedQuestions: string[];
   canSend: boolean;
-  data: ConversationData;
+  data: ConversationData | undefined;
   pendingBody: string | null;
   sendFailed: boolean;
+  /** The owner is typing in this conversation. */
+  ownerTyping: boolean;
   onSend: (body: string) => Promise<unknown>;
 }) {
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -332,12 +421,19 @@ function EmbedConversation({
     (message) => message.sender === "system" && message.event === "closed",
   );
 
+  // "Tess is typing…": the latest owner's first name in this conversation.
+  const typingName = ownerTyping
+    ? (messages.findLast(
+        (message) => message.sender === "owner" && message.authorName,
+      )?.authorName ?? "Someone")
+    : null;
+
   // Keep the newest message in view.
   const lastId = messages.at(-1)?.id;
   useEffect(() => {
     const element = scrollRef.current;
     if (element) element.scrollTop = element.scrollHeight;
-  }, [lastId, pendingBody, sendFailed]);
+  }, [lastId, pendingBody, sendFailed, typingName]);
 
   return (
     <div
@@ -370,6 +466,10 @@ function EmbedConversation({
 
       {pendingBody !== null && (
         <WidgetVisitorMessage pending>{pendingBody}</WidgetVisitorMessage>
+      )}
+
+      {typingName !== null && !closed && (
+        <WidgetTypingIndicator name={typingName} />
       )}
 
       {sendFailed && pendingBody === null && (

@@ -1,0 +1,25 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "marshal-desk-realtime",
+  "main": "src/index.ts",
+  // Newest date the pinned wrangler/workerd (1.20261119) accepts.
+  "compatibility_date": "2026-11-19",
+  "compatibility_flags": ["nodejs_compat"],
+  "dev": {
+    "port": 8787,
+  },
+  "durable_objects": {
+    "bindings": [
+      { "name": "Conversation", "class_name": "Conversation" },
+      { "name": "Workspace", "class_name": "Workspace" },
+    ],
+  },
+  "migrations": [
+    { "tag": "v1", "new_sqlite_classes": ["Conversation", "Workspace"] },
+  ],
+  // Not set here, because they differ per environment or are secret:
+  // APP_ORIGIN (the Next.js origin; a plain variable), VISITOR_JWT_SECRET,
+  // REALTIME_TICKET_SECRET and REALTIME_PUBLISH_SECRET. Locally they come from
+  // .dev.vars (see .dev.vars.example); in production they are set on the
+  // Worker in Cloudflare (`wrangler secret put` for the secrets).
+}

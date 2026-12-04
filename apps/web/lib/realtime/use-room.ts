@@ -1,0 +1,102 @@
+"use client";
+
+import usePartySocket from "partysocket/react";
+import { useEffect, useRef, useState } from "react";
+import type { z } from "zod";
+
+import { publicEnv } from "@/lib/public-env";
+
+// One realtime room over partysocket (ADR 0007). The dashboard joins the
+// workspace room (inbox, notifications) and the open conversation's room; the
+// widget joins its conversation room. Postgres is the only source of truth:
+// events patch the TanStack Query cache, and every reconnect after the first
+// open calls `onReconnect` so the caller can invalidate and resync.
+
+export type RoomStatus = "connecting" | "open" | "reconnecting";
+
+type UseRoomOptions<Schema extends z.ZodType> = {
+  party: "workspace" | "conversation";
+  /** Null while there is no room to join (e.g. the widget before its first message). */
+  room: string | null;
+  /**
+   * Fetches a fresh token for every (re)connect: an owner room ticket, or
+   * the visitor JWT. It must reject with a real `Error` (partysocket 1.3.0
+   * issue #434 leaves the socket stuck on any other rejection value).
+   */
+  getToken: () => Promise<string>;
+  /** Validates every incoming event; anything that doesn't parse is ignored. */
+  schema: Schema;
+  onEvent: (event: z.infer<Schema>) => void;
+  /** Called on every open after the first one: resync from Postgres. */
+  onReconnect?: () => void;
+};
+
+export function useRealtimeRoom<Schema extends z.ZodType>({
+  party,
+  room,
+  getToken,
+  schema,
+  onEvent,
+  onReconnect,
+}: UseRoomOptions<Schema>) {
+  // Status is kept per room, so joining another room starts at "connecting".
+  const [state, setState] = useState<{
+    room: string | null;
+    status: RoomStatus;
+  }>({ room, status: "connecting" });
+  const status: RoomStatus = state.room === room ? state.status : "connecting";
+  // The room that has opened at least once (a later open is a reconnect).
+  const openedRoom = useRef<string | null>(null);
+  // Latest callbacks without rebuilding the socket on every render.
+  const latest = useRef({ getToken, schema, onEvent, onReconnect });
+  useEffect(() => {
+    latest.current = { getToken, schema, onEvent, onReconnect };
+  });
+
+  const socket = usePartySocket({
+    host: room ? publicEnv.realtimeHost : "localhost",
+    party,
+    room: room ?? "none",
+    enabled: room !== null,
+    query: async () => {
+      try {
+        return { token: await latest.current.getToken() };
+      } catch (error) {
+        throw error instanceof Error
+          ? error
+          : new Error("Couldn't get a realtime token.");
+      }
+    },
+    onOpen() {
+      setState({ room, status: "open" });
+      if (openedRoom.current === room) latest.current.onReconnect?.();
+      openedRoom.current = room;
+    },
+    onClose() {
+      setState({
+        room,
+        status: openedRoom.current === room ? "reconnecting" : "connecting",
+      });
+    },
+    onMessage(event: MessageEvent) {
+      if (typeof event.data !== "string") return;
+      let data: unknown;
+      try {
+        data = JSON.parse(event.data);
+      } catch {
+        return;
+      }
+      const parsed = latest.current.schema.safeParse(data);
+      if (parsed.success) latest.current.onEvent(parsed.data);
+    },
+  });
+
+  /** Browsers send only typing events; the Worker authorizes them by role. */
+  function sendTyping(typing: boolean) {
+    if (socket.readyState === WebSocket.OPEN) {
+      socket.send(JSON.stringify({ type: "typing", typing }));
+    }
+  }
+
+  return { status, sendTyping };
+}

@@ -37,13 +37,24 @@ export type WidgetMessage =
     };
 
 /** Loader → iframe. */
-export type HostMessage = {
-  ns: typeof MESSAGE_NAMESPACE;
-  /** Sent after `ready` and on every host resize. */
-  type: "viewport";
-  /** The open widget fills the screen. */
-  phone: boolean;
-};
+export type HostMessage =
+  | {
+      ns: typeof MESSAGE_NAMESPACE;
+      /** Sent after `ready` and on every host resize. */
+      type: "viewport";
+      /** The open widget fills the screen. */
+      phone: boolean;
+    }
+  | {
+      ns: typeof MESSAGE_NAMESPACE;
+      /**
+       * Whether the host tab is visible and focused (focus inside the iframe
+       * counts). Sent after `ready` and on every focus, blur and visibility
+       * change: the iframe can't see the host's focus itself.
+       */
+      type: "hostFocus";
+      focused: boolean;
+    };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
@@ -74,10 +85,13 @@ export function isWidgetMessage(value: unknown): value is WidgetMessage {
 }
 
 export function isHostMessage(value: unknown): value is HostMessage {
-  return (
-    isRecord(value) &&
-    value.ns === MESSAGE_NAMESPACE &&
-    value.type === "viewport" &&
-    typeof value.phone === "boolean"
-  );
+  if (!isRecord(value) || value.ns !== MESSAGE_NAMESPACE) return false;
+  switch (value.type) {
+    case "viewport":
+      return typeof value.phone === "boolean";
+    case "hostFocus":
+      return typeof value.focused === "boolean";
+    default:
+      return false;
+  }
 }

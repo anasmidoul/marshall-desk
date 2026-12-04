@@ -17,6 +17,7 @@ import { createRouterClient, ORPCError } from "@orpc/server";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import type { AvatarStorage, InitialContext, Session } from "@/server/context";
+import { disabledPublisher } from "@/server/realtime/publish";
 import { router } from "@/server/router";
 
 const runId = randomUUID().slice(0, 8);
@@ -46,6 +47,8 @@ function clientFor(current: Session | null) {
   const context: InitialContext = {
     getSession: async () => current,
     storage: unusedStorage,
+    publisher: disabledPublisher,
+    defer: () => {},
   };
   return createRouterClient(router, { context });
 }

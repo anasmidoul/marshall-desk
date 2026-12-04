@@ -6,6 +6,7 @@ import { createWorkspaceDb, findPublicWidgetByKey } from "@marshal-desk/db";
 import { isAgentOn } from "@marshal-desk/shared";
 
 import { base } from "../base";
+import { publicationsFor, publishAfterCommit } from "../realtime/events";
 import {
   type HasReadySource,
   noReadySource,
@@ -80,7 +81,30 @@ export function createWidgetRouter({
         input.body,
         hasReadySource,
       );
-      // Realtime publishing of `result.created` goes here (after commit).
+      // Committed: publish what this call created (greeting, visitor
+      // message, Waiting notice) and the inbox activity.
+      const visitorMessage = result.created.find(
+        (message) => message.sender === "visitor",
+      );
+      if (visitorMessage) {
+        publishAfterCommit(
+          context,
+          publicationsFor({
+            workspaceId: context.workspaceId,
+            conversationId: result.conversation.id,
+            messages: result.created,
+            state: result.conversation.state,
+            // The first created row carries the transaction's timestamp,
+            // which is also the conversation's lastActivityAt.
+            lastActivityAt: result.created[0]!.createdAt,
+            stateChanged: false,
+            latestMessage: visitorMessage,
+            // A new conversation opens with the greeting; appending to an
+            // existing one creates only the visitor message.
+            created: result.created[0]!.sender !== "visitor",
+          }),
+        );
+      }
       const reissued = result.conversationChanged
         ? await mintVisitorToken({
             visitorId: context.visitorId,
@@ -100,7 +124,23 @@ export function createWidgetRouter({
     .handler(async ({ context, errors }) => {
       const result = await requestHuman(context, hasReadySource);
       if ("invalid" in result) throw errors.INVALID_STATE();
-      // Realtime publishing of `result.created` goes here (after commit).
+      // Committed: the Waiting notice, the state, and the inbox activity.
+      const notice = result.created[0];
+      if (notice) {
+        publishAfterCommit(
+          context,
+          publicationsFor({
+            workspaceId: context.workspaceId,
+            conversationId: result.conversation.id,
+            messages: result.created,
+            state: result.conversation.state,
+            lastActivityAt: notice.createdAt,
+            stateChanged: true,
+            latestMessage: notice,
+            created: false,
+          }),
+        );
+      }
       return { conversation: result.conversation, messages: result.messages };
     });
 

@@ -16,6 +16,10 @@ _Avoid_: Admin, operator, team member, human agent
 An anonymous person chatting through the widget on the business's website. Never signs up or logs in.
 _Avoid_: Customer, user, lead, end user, client
 
+**Visitor key**:
+The random secret a visitor's browser keeps so that a returning visitor is recognized and resumes their open conversation.
+_Avoid_: Visitor ID, cookie, fingerprint
+
 **Visitor details**:
 Anonymous facts captured about a visitor — location, local time, language, device, page and referrer — shown to the owner beside the conversation.
 _Avoid_: Visitor metadata, visitor profile, tracking data
@@ -37,6 +41,10 @@ _Avoid_: Welcome message, intro
 **Suggested questions**:
 Up to four questions offered as tappable chips under the greeting, generated from the knowledge base.
 _Avoid_: Quick replies, prompts, chips, badges
+
+**Autosave**:
+How widget settings are kept: each change is saved on its own shortly after the owner makes it, with no Save button.
+_Avoid_: Draft, publish
 
 ## Conversations
 
@@ -63,6 +71,20 @@ _Avoid_: Handoff (that is the other direction), return, release
 **Attachment**:
 An image sent in a message. Visitors and the owner can send them; the agent cannot.
 _Avoid_: File, upload, media
+
+## Realtime
+
+**Workspace room**:
+The live channel for one workspace's inbox: new conversations, activity, typing and owner notifications. Only the owner joins it.
+_Avoid_: Channel, inbox socket
+
+**Conversation room**:
+The live channel for one conversation, joined by its visitor's widget and by the owner while the conversation is open.
+_Avoid_: Thread room, chat room
+
+**Room ticket**:
+A short-lived pass that lets the owner join one of their workspace's rooms.
+_Avoid_: Owner token, session token
 
 ## AI agent
 

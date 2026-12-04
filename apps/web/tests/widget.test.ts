@@ -16,6 +16,7 @@ import { SignJWT } from "jose";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import type { AvatarStorage, InitialContext, Session } from "@/server/context";
+import { disabledPublisher } from "@/server/realtime/publish";
 import { router } from "@/server/router";
 import { createWidgetRouter } from "@/server/widget/router";
 import { hashVisitorKey } from "@/server/widget/session";
@@ -55,7 +56,12 @@ function session(label: string): Session {
 function ownerClient(label: string) {
   const current = session(label);
   return createRouterClient(router, {
-    context: { getSession: async () => current, storage },
+    context: {
+      getSession: async () => current,
+      storage,
+      publisher: disabledPublisher,
+      defer: () => {},
+    },
   });
 }
 
@@ -73,6 +79,8 @@ function widgetContext(
   return {
     getSession: () => Promise.reject(new Error("owner session not expected")),
     storage,
+    publisher: disabledPublisher,
+    defer: () => {},
     request: new Request("http://localhost:3000/api/rpc", { headers }),
   };
 }

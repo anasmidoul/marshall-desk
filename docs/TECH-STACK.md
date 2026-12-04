@@ -78,7 +78,7 @@ Declared in `neon.ts` and applied with `neon deploy`. Branches: development and 
 | Concern | Choice | Notes |
 | --- | --- | --- |
 | Server | `partyserver` on Cloudflare Workers + Durable Objects | Deployed with `wrangler`; config in `apps/realtime/wrangler.jsonc` (`nodejs_compat`, Durable Object bindings and migrations written by hand) |
-| Client | `partysocket` | |
+| Client | `partysocket` 1.3.x (`usePartySocket` in `apps/web/lib/realtime/use-room.ts`) | The `query` function fetches a fresh room ticket or visitor JWT on every (re)connect and must reject with a real `Error` (issue #434) |
 | Docs | https://github.com/cloudflare/partykit | docs.partykit.io covers the shut-down hosted platform; its `partykit/server` API no longer applies |
 
 ## Hosting
@@ -99,6 +99,7 @@ Kept in each platform's environment settings, never in the repo:
 - Neon AI Gateway token and base URL
 - OpenAI API key
 - Visitor JWT signing secret (shared by Next.js and PartyKit)
+- Room ticket secret (shared by Next.js and PartyKit; owner room tickets, [ADR 0007](adr/0007-realtime-rooms-and-owner-room-tickets.md))
 - PartyKit publish secret (shared by Next.js, Neon Functions and PartyKit)
 - Object storage credentials
 

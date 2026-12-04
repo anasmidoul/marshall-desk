@@ -1,0 +1,129 @@
+/**
+ * How realtime events patch the inbox's TanStack Query cache (the
+ * conversation list and the open conversation's detail). Pure, so the
+ * dashboard provider, the inbox and the tests share one set of rules.
+ * Postgres stays the source of truth: anything these can't patch safely
+ * asks for a refetch instead.
+ */
+import type {
+  ConversationDetail,
+  ConversationSummary,
+} from "@marshal-desk/contract";
+import type {
+  ConversationActivityEvent,
+  ConversationMessage,
+  ConversationState,
+} from "@marshal-desk/shared";
+
+/** Inserts a message in createdAt order, once (dedupe by id). */
+export function insertMessage(
+  messages: ConversationMessage[],
+  message: ConversationMessage,
+): ConversationMessage[] {
+  if (messages.some((m) => m.id === message.id)) return messages;
+  const at = Date.parse(message.createdAt);
+  const index = messages.findLastIndex((m) => Date.parse(m.createdAt) <= at);
+  return [
+    ...messages.slice(0, index + 1),
+    message,
+    ...messages.slice(index + 1),
+  ];
+}
+
+const laterIso = (a: string, b: string) =>
+  Date.parse(b) > Date.parse(a) ? b : a;
+
+/** `message.created` on the open conversation. */
+export function applyMessageToDetail(
+  detail: ConversationDetail,
+  message: ConversationMessage,
+): ConversationDetail {
+  if (message.conversationId !== detail.id) return detail;
+  const messages = insertMessage(detail.messages, message);
+  if (messages === detail.messages) return detail;
+  const counted = message.sender !== "system";
+  const isLatest =
+    counted &&
+    (!detail.latestMessage ||
+      Date.parse(message.createdAt) >=
+        Date.parse(detail.latestMessage.createdAt));
+  return {
+    ...detail,
+    messages,
+    latestMessage: isLatest ? message : detail.latestMessage,
+    messageCount: detail.messageCount + (counted ? 1 : 0),
+    lastActivityAt: laterIso(detail.lastActivityAt, message.createdAt),
+  };
+}
+
+/** `conversation.state` on a detail or a list entry. */
+export function applyState<T extends ConversationSummary>(
+  conversation: T,
+  state: ConversationState,
+  updatedAt: string,
+): T {
+  if (conversation.state === state) return conversation;
+  return {
+    ...conversation,
+    state,
+    closedAt: state === "closed" ? (conversation.closedAt ?? updatedAt) : null,
+  };
+}
+
+export type ActivityResult = {
+  list: ConversationSummary[];
+  /** The list can't be patched (a new conversation, or one it doesn't hold): refetch it. */
+  refetch: boolean;
+};
+
+/**
+ * `conversation.activity` on the list. `openAndFocused` is the conversation
+ * the owner is reading right now in a focused tab: its new visitor messages
+ * don't make it unread. Sorting stays with the inbox (Waiting first).
+ */
+export function applyActivityToList(
+  list: ConversationSummary[],
+  event: ConversationActivityEvent,
+  openAndFocused: string | null,
+): ActivityResult {
+  const index = list.findIndex((c) => c.id === event.conversationId);
+  if (event.created || index === -1) return { list, refetch: true };
+  const current = list[index]!;
+  const { latestMessage } = event;
+  const isNew =
+    latestMessage.sender !== "system" &&
+    current.latestMessage?.id !== latestMessage.id;
+  const patched: ConversationSummary = {
+    ...applyState(current, event.state, event.lastActivityAt),
+    lastActivityAt: laterIso(current.lastActivityAt, event.lastActivityAt),
+    latestMessage: isNew ? latestMessage : current.latestMessage,
+    messageCount: current.messageCount + (isNew ? 1 : 0),
+    unread:
+      current.unread ||
+      (isNew &&
+        latestMessage.sender === "visitor" &&
+        event.conversationId !== openAndFocused),
+  };
+  const next = [...list];
+  next[index] = patched;
+  return { list: next, refetch: false };
+}
+
+/**
+ * True when an activity means the conversation just entered Waiting: a new
+ * conversation that starts there, or one the dashboard knew in another state.
+ * Unknown to the dashboard (e.g. the list isn't loaded on Home), the
+ * handoff's own system line ("waiting") gives it away.
+ */
+export function entersWaiting(
+  event: ConversationActivityEvent,
+  previousState: ConversationState | undefined,
+): boolean {
+  if (event.state !== "waiting") return false;
+  if (event.created) return true;
+  if (previousState !== undefined) return previousState !== "waiting";
+  return (
+    event.latestMessage.sender === "system" &&
+    event.latestMessage.event === "waiting"
+  );
+}

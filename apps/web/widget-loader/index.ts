@@ -137,11 +137,19 @@ function createWidget(origin: string, widgetKey: string) {
   const postViewport = () =>
     post({ ns: MESSAGE_NAMESPACE, type: "viewport", phone: isPhone() });
 
-  // The unread count in the tab title (PRD: while the tab is unfocused).
+  // The host tab's focus, which the iframe can't see (it drives the widget's
+  // sound), and the unread count in the tab title (PRD: while the tab is
+  // unfocused). Focus inside the iframe counts as focused.
+  const isFocused = () =>
+    document.visibilityState === "visible" && document.hasFocus();
+  let focused = isFocused();
+  const postFocus = () =>
+    post({ ns: MESSAGE_NAMESPACE, type: "hostFocus", focused });
+
   let unread = 0;
   let originalTitle: string | null = null;
   const showUnread = () => {
-    if (unread > 0 && !document.hasFocus()) {
+    if (unread > 0 && !focused) {
       originalTitle ??= document.title;
       document.title = `(${unread}) ${originalTitle}`;
     } else if (originalTitle !== null) {
@@ -149,10 +157,22 @@ function createWidget(origin: string, widgetKey: string) {
       originalTitle = null;
     }
   };
-  window.addEventListener("focus", () => {
-    unread = 0;
-    showUnread();
-  });
+
+  const syncFocus = () => {
+    // Moving focus into the iframe blurs this window first: read hasFocus()
+    // once focus has settled.
+    setTimeout(() => {
+      const now = isFocused();
+      const changed = now !== focused;
+      focused = now;
+      if (focused) unread = 0;
+      showUnread();
+      if (changed) postFocus();
+    }, 0);
+  };
+  window.addEventListener("focus", syncFocus);
+  window.addEventListener("blur", syncFocus);
+  document.addEventListener("visibilitychange", syncFocus);
 
   window.addEventListener("message", (event) => {
     if (event.origin !== origin || event.source !== iframe.contentWindow) {
@@ -165,13 +185,15 @@ function createWidget(origin: string, widgetKey: string) {
         position = message.position;
         render();
         postViewport();
+        postFocus();
         break;
       case "layout":
         layout = message.layout;
         render();
         break;
       case "unread":
-        unread = message.count;
+        // Counted only while the tab is unfocused; refocusing clears it.
+        unread = focused ? 0 : message.count;
         showUnread();
         break;
     }

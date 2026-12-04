@@ -334,7 +334,7 @@ neon.ts             Neon services: auth, AI Gateway, buckets, functions, trigger
 
 ### Identity and tokens
 
-- **Owner**: a Neon Auth session. Prisma models reference the owner by Neon Auth user ID (a string); Neon's `neon_auth` schema is not modelled in Prisma. PartyKit verifies the owner's Neon Auth JWT against Neon's JWKS.
+- **Owner**: a Neon Auth session. Prisma models reference the owner by Neon Auth user ID (a string); Neon's `neon_auth` schema is not modelled in Prisma. To join realtime rooms, the owner gets a **room ticket** from a `dashboard.*` procedure after the membership check: HS256 with its own secret, `aud: marshaldesk-realtime`, `sub` user ID, `wid`, `role: owner`, about 60 seconds to connect ([ADR 0007](docs/adr/0007-realtime-rooms-and-owner-room-tickets.md)).
 - **Visitor key**: an opaque random secret kept in the widget's local storage and stored in Postgres only as a hash. It is the visitor's long-term identity.
 - **Visitor JWT**: minted by Next.js in exchange for the visitor key, after an origin check against the allowed domains. The widget's iframe calls the API from our own origin, so the browser's `Origin` header can't say where the widget is embedded; instead the embed page sends `Content-Security-Policy: frame-ancestors` built from the allowed domains (so browsers refuse to frame it elsewhere), and the token exchange checks the host-page origin reported by the loader and the `Referer` origin of the embed page request. Real domains must use https; `localhost` is allowed on any port. HS256, verified by Next.js and PartyKit with a shared secret. Claims:
   - `exp`: 15 minutes, refreshed silently
@@ -374,9 +374,10 @@ The embedding column is `Unsupported("vector(1536)")` in Prisma. Chunk inserts a
 
 - Postgres is the only source of truth; Durable Objects store nothing.
 - Rooms: one per conversation (widget and open dashboard view) and one per workspace (inbox).
-- Only Next.js and Neon Functions publish events, authenticated with a shared secret. Browsers send only typing events.
+- Only Next.js and Neon Functions publish events, by HTTP POST with a publish secret, after the database commit (a failed publish never fails the change; clients resync from Postgres on reconnect). Browsers send only typing events.
 - Agent reply text is published to the conversation room in batches of about 100 ms while it is generated; the final message follows once saved.
-- Connection checks: owner JWT verified against Neon's JWKS; visitor JWT must have the right audience, be unexpired, and carry a `cid` matching the room.
+- Rooms carry the workspace: a workspace room is named `<wid>`, a conversation room `<wid>.<cid>` ([ADR 0007](docs/adr/0007-realtime-rooms-and-owner-room-tickets.md)).
+- Connection checks: an owner room ticket whose `wid` matches the room (either kind of room); a visitor JWT with the right audience, unexpired, whose `wid` and `cid` match a conversation room (never a workspace room). Sockets close when their token's session ends and reconnect with a fresh one.
 - The security model above is fixed. Server-side specifics (room naming, hibernation, reconnection, Durable Object setup) are left to the implementing agent, researched from the `cloudflare/partykit` docs and fixtures.
 
 ### Retrieval
@@ -426,6 +427,8 @@ These are decided during implementation:
 ## Milestones
 
 Each milestone ends with something running end to end, not a finished layer.
+
+The live-chat increment delivered Milestone 2 without attachments, plus widget settings persistence (autosave) and agent avatar upload from Milestone 5.
 
 1. **Foundations:** repo layout, `neon.ts`, Neon branches, Prisma schema and first migrations, workspace-scoped client, oRPC contract and handlers, TanStack Query wiring, Neon Auth sign-up with email verification and the workspace-name step, Vercel deploy in `fra1`, workspace-isolation tests.
 2. **Live chat:** widget loader and iframe, visitor key and visitor JWT, PartyKit rooms on Cloudflare, dashboard inbox, Takeover and Close, typing indicators, notifications, attachments. Human-only chat works on the demo site.

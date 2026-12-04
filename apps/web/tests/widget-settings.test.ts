@@ -21,6 +21,7 @@ import type {
   Session,
   StoredObject,
 } from "@/server/context";
+import { disabledPublisher } from "@/server/realtime/publish";
 import { router } from "@/server/router";
 import { createS3AvatarStorage } from "@/server/storage";
 
@@ -105,6 +106,8 @@ function clientFor(
   const context: InitialContext = {
     getSession: async () => current,
     storage,
+    publisher: disabledPublisher,
+    defer: () => {},
   };
   return createRouterClient(router, { context });
 }

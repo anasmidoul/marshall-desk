@@ -1,0 +1,22 @@
+---
+status: accepted
+---
+
+# Realtime rooms carry the workspace, and owners join with room tickets
+
+The realtime Worker (`apps/realtime`, partyserver) has two Durable Object classes: **`Workspace`** (one room per workspace: the inbox and owner notifications) and **`Conversation`** (one room per conversation: the widget and the open dashboard view). Room names carry the workspace, `<wid>` and `<wid>.<cid>`, so the Worker authorizes a connection from the token and the room name alone, without a database. Owners connect with a **room ticket**: a short-lived HS256 token (`aud: marshaldesk-realtime`, `sub`, `wid`, `role: owner`, about 60 seconds to connect, then a 15-minute socket session) that Next.js mints in a `dashboard.*` procedure after the membership check, and, for a conversation room, after checking the conversation belongs to the workspace. Visitors connect with their visitor JWT, which only a `Conversation` room with a matching `wid` and `cid` accepts. Only Next.js publishes, by HTTP POST with a separate publish secret, after the database commit. This refines [ADR 0001](0001-partykit-on-cloudflare-for-realtime.md), which planned to verify the owner's Neon Auth JWT in the Worker.
+
+## Considered options
+
+- **Verify the owner's Neon Auth JWT against Neon's JWKS in the Worker.** It proves who the owner is, not which workspace they belong to; membership lives in Postgres, and Managed Auth can't add a workspace claim.
+- **Have the Worker call back to Next.js on every connect.** Adds latency to every (re)connect, and realtime goes down whenever Next.js does.
+- **Neon Auth organization plugin claims.** Would make the auth service a second source of truth for membership.
+- **One Durable Object class with prefixed room names.** Works, but mixes two kinds of room with different audiences and authorization rules in one class.
+- **A single workspace room for everything.** Visitors would receive other visitors' messages.
+
+## Consequences
+
+- Three secrets: the visitor JWT secret (Next.js and the Worker), the room ticket secret (Next.js and the Worker), and the publish secret (Next.js and the Worker). Each one leaks only its own capability.
+- Clients fetch a fresh token on every (re)connect; sockets close with code 4401 when their session ends and reconnect with a new one.
+- Durable Objects store nothing. A publish failure never fails a mutation; clients resync from Postgres when they reconnect.
+- Browsers send only typing events, authorized by the connection's verified role. The `Conversation` room relays visitor typing to its `Workspace` room by Durable Object RPC, so the inbox list can show "visitor is typing…".
