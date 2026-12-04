@@ -169,8 +169,10 @@ Set in the dashboard's widget settings:
 - Position: bottom-left or bottom-right.
 - Color: one of 8 presets (blue, indigo, violet, pink, red, orange, green, slate); no custom hex.
 - Greeting text.
-- Agent name (default "{Workspace name} Assistant") and agent avatar (upload).
-- Allowed domains.
+- Agent name (default "{Workspace name} Assistant", up to 40 characters) and agent avatar (upload: PNG, JPEG or WebP up to 2 MB, uploaded straight to the public `user-profile-images` bucket with a presigned URL and checked by the server before it is used).
+- Allowed domains (hostnames only; up to 20; `localhost` is always allowed).
+
+Settings save automatically: text fields shortly after the owner stops typing, other controls immediately, with a "Saving… / Saved / Couldn't save" status and Retry. There is no Save button. An invalid value (an empty name or greeting, or one over its limit) shows a field error and isn't saved. Allowed domains are added and removed one at a time and apply right away.
 
 The settings page is split roughly 60–70% settings and 30–40% live widget preview, so changes to color, position, greeting and agent identity show immediately. The current suggested questions appear read-only in the preview.
 
@@ -303,7 +305,7 @@ flowchart LR
 | Data access | Prisma 7 (pinned stable) for all queries and migrations, with server-side workspace isolation. No Data API, no RLS | [ADR 0005](docs/adr/0005-prisma-with-server-side-workspace-isolation.md) |
 | Realtime | PartyKit (`partyserver`) on our own Cloudflare account; also carries streamed reply text | [ADR 0001](docs/adr/0001-partykit-on-cloudflare-for-realtime.md) |
 | Owner auth | Neon Auth (Managed Better Auth) | |
-| Files and background work | Neon Object Storage; Neon Functions (upload trigger, hourly cron) | |
+| Files and background work | Neon Object Storage: a private `uploads` bucket (knowledge files, attachments) and a `public_read` `user-profile-images` bucket (agent avatars at immutable keys, so they cache forever); Neon Functions (upload trigger, hourly cron) | |
 | LLM calls | Neon AI Gateway with the Vercel AI SDK; classifier and answer models chosen during implementation (both must accept images) | |
 | Embeddings | OpenAI `text-embedding-3-small` (1536 dims), called directly | [ADR 0004](docs/adr/0004-openai-embeddings-outside-the-ai-gateway.md) |
 

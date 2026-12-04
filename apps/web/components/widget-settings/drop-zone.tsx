@@ -1,6 +1,6 @@
 "use client";
 
-import { UploadCloudIcon } from "lucide-react";
+import { Loader2Icon, UploadCloudIcon } from "lucide-react";
 import { useRef, useState } from "react";
 
 import { cn } from "@/lib/utils";
@@ -12,6 +12,8 @@ export function DropZone({
   accept,
   multiple = false,
   describedBy,
+  busy = false,
+  disabled = false,
   onFiles,
   className,
 }: {
@@ -21,6 +23,9 @@ export function DropZone({
   multiple?: boolean;
   /** The id of a message about the last attempt. */
   describedBy?: string;
+  /** Shows a spinner in place of the upload icon (pair with `disabled`). */
+  busy?: boolean;
+  disabled?: boolean;
   onFiles: (files: File[]) => void;
   className?: string;
 }) {
@@ -32,25 +37,34 @@ export function DropZone({
       <button
         type="button"
         aria-describedby={describedBy}
+        aria-busy={busy || undefined}
+        disabled={disabled}
         data-dragging={dragging || undefined}
         onClick={() => input.current?.click()}
         onDragOver={(event) => {
           event.preventDefault();
-          setDragging(true);
+          if (!disabled) setDragging(true);
         }}
         onDragLeave={() => setDragging(false)}
         onDrop={(event) => {
           event.preventDefault();
           setDragging(false);
-          onFiles([...event.dataTransfer.files]);
+          if (!disabled) onFiles([...event.dataTransfer.files]);
         }}
         className={cn(
-          "flex min-w-0 items-center gap-3 rounded-xl border border-dashed p-3 text-left transition-colors outline-none hover:bg-muted/50 focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 data-dragging:border-ring data-dragging:bg-muted",
+          "flex min-w-0 items-center gap-3 rounded-xl border border-dashed p-3 text-left transition-colors outline-none hover:bg-muted/50 focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 data-dragging:border-ring data-dragging:bg-muted disabled:pointer-events-none disabled:opacity-60",
           className,
         )}
       >
         <span className="flex size-10 shrink-0 items-center justify-center rounded-lg border bg-muted/50">
-          <UploadCloudIcon className="size-4" aria-hidden />
+          {busy ? (
+            <Loader2Icon
+              className="size-4 animate-spin motion-reduce:animate-none"
+              aria-hidden
+            />
+          ) : (
+            <UploadCloudIcon className="size-4" aria-hidden />
+          )}
         </span>
         <span className="flex min-w-0 flex-col">
           <span className="text-sm font-medium">{title}</span>

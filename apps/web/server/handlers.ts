@@ -10,6 +10,7 @@ import { getServerSession } from "@/lib/auth/session";
 import type { InitialContext } from "./context";
 import { rejectUnsafeRequest } from "./request-guard";
 import { router } from "./router";
+import { avatarStorage } from "./storage";
 
 const statuses = { ...COMMON_ERROR_STATUS_MAP, ...errorStatusMap };
 
@@ -26,7 +27,10 @@ const logErrors = onError((error: unknown) => {
   console.error(error);
 });
 
-const context: InitialContext = { getSession: getServerSession };
+/** Built per request, so procedures can read the request (headers, geolocation). */
+function contextFor(request: Request): InitialContext {
+  return { getSession: getServerSession, storage: avatarStorage, request };
+}
 
 const rpcHandler = new RPCHandler(router, {
   errorStatusMap: statuses,
@@ -43,7 +47,7 @@ export async function handleRPC(request: Request): Promise<Response> {
   if (refused) return refused;
   const { response } = await rpcHandler.handle(request, {
     prefix: "/api/rpc",
-    context,
+    context: contextFor(request),
   });
   return response ?? new Response("Not found", { status: 404 });
 }
@@ -75,7 +79,7 @@ export async function handleOpenAPI(request: Request): Promise<Response> {
   }
   const { response } = await openAPIHandler.handle(request, {
     prefix: OPENAPI_PREFIX,
-    context,
+    context: contextFor(request),
   });
   return response ?? new Response("Not found", { status: 404 });
 }

@@ -46,6 +46,7 @@ Versions were checked against the npm registry on 2026-11-24. "Pinned" means ins
 | Vectors | `Unsupported("vector(1536)")` + TypedSQL (`$queryRawTyped`) | Chunk inserts and similarity search; every TypedSQL query takes the workspace ID |
 | Isolation | Workspace-scoped Prisma client (client extension) handed out by oRPC middleware | No RLS, no Neon Data API |
 | Database roles | One application role (Next.js and Neon Functions); Neon owner role for migrations only | |
+| Object Storage SDK | `@aws-sdk/client-s3` + `@aws-sdk/s3-request-presigner` 3.1184.x (`apps/web`) | Neon's documented S3 SDK. Client created lazily in `apps/web/server/storage.ts` with `forcePathStyle: true`, `requestChecksumCalculation`/`responseChecksumValidation: "WHEN_REQUIRED"` (default checksums break presigned PUTs on Neon) and `retryMode: "standard"`, `maxAttempts: 5` (backs off on 503 SlowDown) |
 
 ## Neon services
 
@@ -54,8 +55,8 @@ Declared in `neon.ts` and applied with `neon deploy`. Branches: development and 
 | Service | Use |
 | --- | --- |
 | Neon Auth (Managed Better Auth, `@neon/auth` 0.8.2) | Owner sign-in: email + password, magic link (existing accounts only, 15-minute links), Google. Email verification and password reset by 6-digit code. Shared Neon email sender. Own Google OAuth credentials before deploy. Required settings per branch: [NEON-AUTH.md](NEON-AUTH.md) |
-| `@neon/config` 1.14.x (root devDependency) | Types and `defineConfig` for `neon.ts`, which declares only `auth: true`; Neon Auth settings live outside it |
-| Object Storage | Knowledge files, text sources (`.txt`), attachments, avatars. Private bucket with signed URLs; avatars public |
+| `@neon/config` 1.14.x (root devDependency) | Types and `defineConfig` for `neon.ts`, which declares `auth: true` and the two storage buckets; Neon Auth settings live outside it |
+| Object Storage | Two buckets. `uploads`: private, knowledge files and text sources (`.txt`), attachments later, served with signed URLs. `user-profile-images`: `public_read`, agent avatars at immutable keys `avatars/<workspaceId>/<uuid>.<ext>`; the database stores the key and the server derives the URL from `AWS_ENDPOINT_URL_S3` (path-style). Both are declared in `neon.ts` |
 | Functions | Ingestion on `storage_object_created` (idempotent: deliveries can repeat); hourly cron for auto-close |
 | AI Gateway | Classifier and answer models |
 | Data API | **Off** |

@@ -27,8 +27,9 @@ const MODELS: Record<string, ScopedModel> = {
     scope: (workspaceId) => ({ id: workspaceId }),
     // New workspaces come only from createWorkspaceForOwner (onboarding).
     workspaceColumn: null,
-    immutable: ["id"],
-    relations: ["members"],
+    // The widget key is public but stable: snippets on customers' sites use it.
+    immutable: ["id", "widgetKey"],
+    relations: ["members", "allowedDomains"],
   },
   WorkspaceMember: {
     scope: (workspaceId) => ({ workspaceId }),
@@ -38,6 +39,12 @@ const MODELS: Record<string, ScopedModel> = {
     // Otherwise any procedure could add an arbitrary user to its workspace.
     workspaceColumn: null,
     immutable: ["id", "workspaceId", "userId"],
+    relations: ["workspace"],
+  },
+  AllowedDomain: {
+    scope: (workspaceId) => ({ workspaceId }),
+    workspaceColumn: "workspaceId",
+    immutable: ["id", "workspaceId"],
     relations: ["workspace"],
   },
 };
@@ -238,6 +245,9 @@ export type WorkspaceDb = Readonly<{
   workspaceMember: Readonly<
     Pick<ExtendedClient["workspaceMember"], ScopedOperation>
   >;
+  allowedDomain: Readonly<
+    Pick<ExtendedClient["allowedDomain"], ScopedOperation>
+  >;
 }>;
 
 /**
@@ -253,5 +263,6 @@ export function createWorkspaceDb(workspaceId: string): WorkspaceDb {
   return Object.freeze({
     workspace: exposeOperations(scoped.workspace),
     workspaceMember: exposeOperations(scoped.workspaceMember),
+    allowedDomain: exposeOperations(scoped.allowedDomain),
   });
 }

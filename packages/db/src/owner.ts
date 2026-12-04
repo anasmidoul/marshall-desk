@@ -37,6 +37,14 @@ async function findOwnedWorkspace(userId: string) {
   return member?.workspace ?? null;
 }
 
+/** Widget settings a new workspace starts with (the settings migration backfills the same). */
+function defaultWidgetSettings(name: string) {
+  return {
+    agentName: `${name} Assistant`.slice(0, 40),
+    greeting: `Hi! Ask me anything about ${name}.`,
+  };
+}
+
 const MAX_ATTEMPTS = 3;
 
 /**
@@ -58,6 +66,7 @@ export async function createWorkspaceForOwner(input: {
         data: {
           name: input.name,
           widgetKey: generateWidgetKey(),
+          ...defaultWidgetSettings(input.name),
           members: { create: { userId: input.userId, role: "owner" } },
         },
         select: { id: true, name: true },

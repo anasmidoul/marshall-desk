@@ -1,5 +1,8 @@
 "use client";
 
+import { WIDGET_LIMITS, type WidgetSettingsData } from "@marshal-desk/contract";
+import { ORPCError } from "@orpc/client";
+import { useMutation } from "@tanstack/react-query";
 import { GlobeIcon, PlusIcon, XIcon } from "lucide-react";
 import { useId, useState, type FormEvent } from "react";
 
@@ -8,65 +11,95 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Field, FieldError, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { Spinner } from "@/components/ui/spinner";
+import { GENERIC_ERROR, NETWORK_ERROR } from "@/lib/errors";
+import { orpc } from "@/lib/orpc/client";
 
 import { SettingsSection } from "./settings-section";
 
-const HOSTNAME =
-  /^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{0,61}[a-z0-9]$/;
+const DOMAIN_HINT = "Enter a domain such as example.com.";
 
-/** Accepts "example.com", "https://example.com/pricing" or "Example.com". */
-function parseDomain(input: string): string | null {
-  const value = input.trim().toLowerCase();
-  if (!value) return null;
-  try {
-    const host = new URL(value.includes("://") ? value : `https://${value}`)
-      .hostname;
-    return host === "localhost" || HOSTNAME.test(host) ? host : null;
-  } catch {
-    return null;
+/** The field message for a failed add or remove. */
+function failureMessage(error: unknown): string {
+  if (error instanceof ORPCError) {
+    switch (error.code) {
+      // The contract's messages are written for this field.
+      case "INVALID_DOMAIN":
+      case "DOMAIN_EXISTS":
+      case "DOMAIN_LIMIT":
+        return error.message;
+      case "BAD_REQUEST":
+        return DOMAIN_HINT;
+    }
   }
+  return error instanceof TypeError ? NETWORK_ERROR : GENERIC_ERROR;
 }
 
 type DomainsSectionProps = {
+  /** Normalized hostnames, oldest first. */
   domains: string[];
-  onDomainsChange: (domains: string[]) => void;
+  /** Receives the saved settings after each add or remove. */
+  onSaved: (settings: WidgetSettingsData) => void;
 };
 
-export function DomainsSection({
-  domains,
-  onDomainsChange,
-}: DomainsSectionProps) {
+/**
+ * Allowed domains. Each add and remove is saved at once (no autosave delay);
+ * the server normalizes what's typed and rejects duplicates and a 21st domain.
+ */
+export function DomainsSection({ domains, onSaved }: DomainsSectionProps) {
   const id = useId();
   const [value, setValue] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [announcement, setAnnouncement] = useState("");
 
-  function add(event: FormEvent) {
+  const add = useMutation(
+    orpc.dashboard.domains.add.mutationOptions({
+      onSuccess: (settings) => {
+        onSaved(settings);
+        setValue("");
+        const added = settings.allowedDomains.at(-1);
+        setAnnouncement(added ? `Added ${added}.` : "");
+      },
+      onError: (failure) => setError(failureMessage(failure)),
+    }),
+  );
+  const remove = useMutation(
+    orpc.dashboard.domains.remove.mutationOptions({
+      onSuccess: (settings, { domain }) => {
+        onSaved(settings);
+        setAnnouncement(`Removed ${domain}.`);
+      },
+      onError: (failure, { domain }) =>
+        setError(
+          failure instanceof TypeError
+            ? NETWORK_ERROR
+            : `Couldn't remove ${domain}. Try again.`,
+        ),
+    }),
+  );
+
+  function submit(event: FormEvent) {
     event.preventDefault();
-    const domain = parseDomain(value);
-    if (!domain) {
-      setError("Enter a domain such as example.com.");
-      return;
-    }
-    if (domain === "localhost" || domains.includes(domain)) {
-      setError(`${domain} is already on the list.`);
+    if (add.isPending) return;
+    if (!value.trim()) {
+      setError(DOMAIN_HINT);
       return;
     }
     setError(null);
-    setValue("");
-    onDomainsChange([...domains, domain]);
-    setAnnouncement(`Added ${domain}.`);
+    add.mutate({ domain: value });
   }
+
+  const removing = remove.isPending ? remove.variables.domain : null;
 
   return (
     <SettingsSection
       id="widget-domains"
       title="Allowed domains"
       titleId="widget-domains-title"
-      description="The widget loads only on these sites. Add each subdomain you use. Changes apply right away."
+      description={`The widget loads only on these sites, up to ${WIDGET_LIMITS.allowedDomains}. Add each subdomain you use. Changes apply right away.`}
     >
       <div className="flex flex-col">
-        <form onSubmit={add} noValidate className="p-(--card-spacing)">
+        <form onSubmit={submit} noValidate className="p-(--card-spacing)">
           <Field data-invalid={error ? true : undefined}>
             <FieldLabel htmlFor={id} className="sr-only">
               Domain
@@ -81,14 +114,24 @@ export function DomainsSection({
                 autoCapitalize="none"
                 spellCheck={false}
                 inputMode="url"
+                maxLength={300}
                 onChange={(event) => {
                   setValue(event.target.value);
                   if (error) setError(null);
                 }}
                 {...describedBy(id, error)}
               />
-              <Button type="submit" variant="outline" size="form">
-                <PlusIcon data-icon="inline-start" />
+              <Button
+                type="submit"
+                variant="outline"
+                size="form"
+                disabled={add.isPending}
+              >
+                {add.isPending ? (
+                  <Spinner data-icon="inline-start" aria-hidden />
+                ) : (
+                  <PlusIcon data-icon="inline-start" />
+                )}
                 Add
               </Button>
             </div>
@@ -114,12 +157,13 @@ export function DomainsSection({
                 variant="ghost"
                 size="icon-sm"
                 aria-label={`Remove ${domain}`}
+                disabled={removing !== null}
                 onClick={() => {
-                  onDomainsChange(domains.filter((item) => item !== domain));
-                  setAnnouncement(`Removed ${domain}.`);
+                  setError(null);
+                  remove.mutate({ domain });
                 }}
               >
-                <XIcon />
+                {removing === domain ? <Spinner aria-hidden /> : <XIcon />}
               </Button>
             </li>
           ))}
