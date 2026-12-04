@@ -31,7 +31,7 @@ Versions were checked against the npm registry on 2026-11-24. "Pinned" means ins
 | Syntax highlighting | `shiki` 4.x | The install snippet. Fine-grained bundle: `shiki/core`, the JavaScript regex engine (no WASM), only the grammar and theme in use |
 | Server state | TanStack Query 5 (5.108.x) | Server Components prefetch with `queryClient.query(...)` + `HydrationBoundary`; clients use `useQuery` / `useSuspenseQuery` / `useMutation`. See the "Advanced Server Rendering" guide |
 | API | oRPC v2, **pinned to the `beta` tag** (2.0.0-beta.x) | Contract-first (`@orpc/contract` → `implement`). `packages/contract` also depends on `@orpc/openapi` for the `.route()` extension it imports. `RPCHandler` at `/api/rpc`, `OpenAPIHandler` at `/api/v1`, spec at `/api/v1/openapi.json`. TanStack Query via `@orpc/tanstack-query`. Use the v2 docs at orpc.dev, not v1.orpc.dev; v2 says not to use `server-only` in the server-client file |
-| Widget loader | Plain TypeScript, its own tiny bundle | Served as `/widget.js`; injects the iframe for `/embed/[widgetKey]` |
+| Widget loader | Plain TypeScript bundled with `esbuild` 0.28.x (devDependency of `apps/web`) | Built from `widget-loader/` into `public/widget.js` (`predev` / `prebuild`, not committed; IIFE, ~2.5 KB); served as `/widget.js` with a short `Cache-Control`; injects the iframe for `/embed/[widgetKey]` |
 | Avatars | `@dicebear/core` 9 + `@dicebear/glass` 9 | Generated locally, no external requests. Keep core on 9: the style packages are still on 9 and core 10 breaks their peer range |
 | Geolocation | `@vercel/functions` `geolocation()` | Returns `country`, `city`, `countryRegion` and more. Its `region` field is Vercel's data center, not the visitor's. No timezone: the widget reports it |
 | JWT library | `jose` 6.x | HS256 visitor JWTs (and room tickets later), minted and verified in `apps/web`, verified in `apps/realtime` |
@@ -107,6 +107,5 @@ Kept in each platform's environment settings, never in the repo:
 - Classifier and answer models.
 - DOCX support.
 - Chunk size and overlap; the similarity threshold value.
-- Build tool for the widget loader bundle.
 - CI (whether type checks, lint and tests run automatically).
 - Production domain names for the dashboard, API and `widget.js`.
