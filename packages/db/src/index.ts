@@ -13,5 +13,13 @@ export {
   findMembershipByUserId,
   type Membership,
 } from "./owner";
-export type { Workspace, WorkspaceMember } from "../generated/prisma/client";
-export { WorkspaceRole } from "../generated/prisma/enums";
+export type {
+  AllowedDomain,
+  Workspace,
+  WorkspaceMember,
+} from "../generated/prisma/client";
+export {
+  WidgetColor,
+  WidgetPosition,
+  WorkspaceRole,
+} from "../generated/prisma/enums";

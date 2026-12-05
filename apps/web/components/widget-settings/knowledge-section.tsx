@@ -24,7 +24,7 @@ import {
 
 import { DropZone } from "./drop-zone";
 import {
-  LIMITS,
+  KNOWLEDGE_LIMITS,
   MOCK_PROCESSING_MS,
   type KnowledgeSource,
   type KnowledgeSourceStatus,
@@ -59,7 +59,7 @@ export function KnowledgeSection({
         .toLowerCase();
       if (!FILE_EXTENSIONS.includes(extension)) {
         errors.push(`${file.name}: use a PDF, Markdown or TXT file.`);
-      } else if (file.size > LIMITS.knowledgeFileBytes) {
+      } else if (file.size > KNOWLEDGE_LIMITS.knowledgeFileBytes) {
         errors.push(`${file.name}: files can be up to 10 MB.`);
       } else {
         accepted.push(file);

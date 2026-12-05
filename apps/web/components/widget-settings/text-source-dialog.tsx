@@ -28,7 +28,7 @@ import {
   InputGroupTextarea,
 } from "@/components/ui/input-group";
 
-import { LIMITS } from "./mock-data";
+import { KNOWLEDGE_LIMITS } from "./mock-data";
 
 export type TextSourceValues = { title: string; text: string };
 
@@ -89,7 +89,7 @@ export function TextSourceDialog({
               <Input
                 id={titleId}
                 value={title}
-                maxLength={LIMITS.textSourceTitle}
+                maxLength={KNOWLEDGE_LIMITS.textSourceTitle}
                 autoComplete="off"
                 placeholder="Opening hours"
                 onChange={(event) => setTitle(event.target.value)}
@@ -103,7 +103,7 @@ export function TextSourceDialog({
                 <InputGroupTextarea
                   id={textId}
                   value={text}
-                  maxLength={LIMITS.textSourceChars}
+                  maxLength={KNOWLEDGE_LIMITS.textSourceChars}
                   className="max-h-72 min-h-40"
                   onChange={(event) => setText(event.target.value)}
                   {...describedBy(textId, errors.text, { hint: true })}
@@ -111,7 +111,7 @@ export function TextSourceDialog({
                 <InputGroupAddon align="block-end">
                   <InputGroupText className="ml-auto tabular-nums">
                     {text.length.toLocaleString("en")}/
-                    {LIMITS.textSourceChars.toLocaleString("en")}
+                    {KNOWLEDGE_LIMITS.textSourceChars.toLocaleString("en")}
                   </InputGroupText>
                 </InputGroupAddon>
               </InputGroup>

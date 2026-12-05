@@ -1,6 +1,7 @@
 "use client";
 
-import { useId, useState } from "react";
+import { AVATAR_CONTENT_TYPES, WIDGET_LIMITS } from "@marshal-desk/contract";
+import { useId } from "react";
 
 import { describedBy } from "@/components/auth/field-a11y";
 import { Button } from "@/components/ui/button";
@@ -31,11 +32,9 @@ import {
 import { WidgetAvatar } from "@/components/widget/widget-avatar";
 
 import { DropZone } from "./drop-zone";
-import { LIMITS } from "./mock-data";
 import { PositionPicture } from "./position-picture";
 import { SettingsSection } from "./settings-section";
-
-const AVATAR_TYPES = ["image/png", "image/jpeg", "image/webp"];
+import type { AvatarUploadState } from "./use-avatar-upload";
 
 const POSITIONS: { value: WidgetPosition; label: string }[] = [
   { value: "bottom-left", label: "Bottom left" },
@@ -45,14 +44,20 @@ const POSITIONS: { value: WidgetPosition; label: string }[] = [
 type AppearanceSectionProps = {
   agentName: string;
   agentNameError?: string;
+  /** What to show: the uploading file's local preview, else the saved avatar. */
   avatarUrl: string | null;
+  /** An uploaded avatar is saved (so it can be removed). */
+  hasSavedAvatar: boolean;
+  avatarUpload: AvatarUploadState;
   avatarSeed: string;
   color: WidgetColor;
   position: WidgetPosition;
   greeting: string;
   greetingError?: string;
   onAgentNameChange: (name: string) => void;
-  onAvatarChange: (file: File | null) => void;
+  onAvatarPick: (file: File | undefined) => void;
+  onAvatarRemove: () => void;
+  onAvatarRetry: () => void;
   onColorChange: (color: WidgetColor) => void;
   onPositionChange: (position: WidgetPosition) => void;
   onGreetingChange: (greeting: string) => void;
@@ -63,13 +68,17 @@ export function AppearanceSection({
   agentName,
   agentNameError,
   avatarUrl,
+  hasSavedAvatar,
+  avatarUpload,
   avatarSeed,
   color,
   position,
   greeting,
   greetingError,
   onAgentNameChange,
-  onAvatarChange,
+  onAvatarPick,
+  onAvatarRemove,
+  onAvatarRetry,
   onColorChange,
   onPositionChange,
   onGreetingChange,
@@ -80,21 +89,27 @@ export function AppearanceSection({
   const colorId = `${id}-color`;
   const positionId = `${id}-position`;
   const greetingId = `${id}-greeting`;
-  const [avatarError, setAvatarError] = useState<string | null>(null);
-
-  function pickAvatar(file: File | undefined) {
-    if (!file) return;
-    if (!AVATAR_TYPES.includes(file.type)) {
-      setAvatarError("Use a PNG, JPEG or WebP image.");
-      return;
-    }
-    if (file.size > LIMITS.avatarBytes) {
-      setAvatarError("That image is over 2 MB. Choose a smaller one.");
-      return;
-    }
-    setAvatarError(null);
-    onAvatarChange(file);
-  }
+  const avatarBusy =
+    avatarUpload.status === "uploading" || avatarUpload.status === "removing";
+  const avatarError =
+    avatarUpload.status === "rejected" || avatarUpload.status === "failed"
+      ? avatarUpload.message
+      : null;
+  // A failed removal offers Retry instead; otherwise a saved image can always
+  // be removed, even next to an upload error.
+  const canRemoveAvatar =
+    hasSavedAvatar &&
+    !(avatarUpload.status === "failed" && avatarUpload.file === null);
+  const removeAvatar = (
+    <Button
+      variant="link"
+      size="inline"
+      disabled={avatarBusy}
+      onClick={onAvatarRemove}
+    >
+      Remove your image
+    </Button>
+  );
 
   return (
     <SettingsSection
@@ -119,14 +134,14 @@ export function AppearanceSection({
               <InputGroupInput
                 id={nameId}
                 value={agentName}
-                maxLength={LIMITS.agentName}
+                maxLength={WIDGET_LIMITS.agentName}
                 autoComplete="off"
                 onChange={(event) => onAgentNameChange(event.target.value)}
                 {...describedBy(nameId, agentNameError, { hint: true })}
               />
               <InputGroupAddon align="inline-end">
                 <InputGroupText className="text-xs tabular-nums">
-                  {agentName.length}/{LIMITS.agentName}
+                  {agentName.length}/{WIDGET_LIMITS.agentName}
                 </InputGroupText>
               </InputGroupAddon>
             </InputGroup>
@@ -152,29 +167,52 @@ export function AppearanceSection({
                 className="size-16"
               />
               <DropZone
-                title={avatarUrl ? "Replace the image" : "Drop an image"}
+                title={
+                  avatarUpload.status === "uploading"
+                    ? "Uploading…"
+                    : avatarUpload.status === "removing"
+                      ? "Removing…"
+                      : hasSavedAvatar
+                        ? "Replace the image"
+                        : "Drop an image"
+                }
                 hint="PNG, JPEG or WebP, up to 2 MB."
-                accept={AVATAR_TYPES.join(",")}
+                accept={AVATAR_CONTENT_TYPES.join(",")}
                 describedBy={`${avatarId}-message`}
-                onFiles={(files) => pickAvatar(files[0])}
+                busy={avatarBusy}
+                disabled={avatarBusy}
+                onFiles={(files) => onAvatarPick(files[0])}
                 className="flex-1"
               />
             </div>
             {avatarError ? (
-              <FieldError id={`${avatarId}-message`}>{avatarError}</FieldError>
-            ) : (
-              <FieldDescription id={`${avatarId}-message`}>
-                {avatarUrl ? (
-                  <Button
-                    variant="link"
-                    size="inline"
-                    onClick={() => onAvatarChange(null)}
-                  >
-                    Remove your image
-                  </Button>
-                ) : (
-                  "Until you add one, your agent gets a generated avatar."
+              <>
+                <FieldError id={`${avatarId}-message`}>
+                  {avatarError}
+                  {avatarUpload.status === "failed" && (
+                    <>
+                      {" "}
+                      <Button
+                        variant="link"
+                        size="inline"
+                        onClick={onAvatarRetry}
+                      >
+                        Retry
+                      </Button>
+                    </>
+                  )}
+                </FieldError>
+                {canRemoveAvatar && (
+                  <FieldDescription>{removeAvatar}</FieldDescription>
                 )}
+              </>
+            ) : (
+              <FieldDescription id={`${avatarId}-message`} aria-live="polite">
+                {avatarUpload.status === "uploading"
+                  ? "Uploading your image…"
+                  : canRemoveAvatar
+                    ? removeAvatar
+                    : "Until you add one, your agent gets a generated avatar."}
               </FieldDescription>
             )}
           </div>
@@ -257,14 +295,14 @@ export function AppearanceSection({
                 id={greetingId}
                 value={greeting}
                 rows={3}
-                maxLength={LIMITS.greeting}
+                maxLength={WIDGET_LIMITS.greeting}
                 className="min-h-20"
                 onChange={(event) => onGreetingChange(event.target.value)}
                 {...describedBy(greetingId, greetingError, { hint: true })}
               />
               <InputGroupAddon align="block-end">
                 <InputGroupText className="ml-auto text-xs tabular-nums">
-                  {greeting.length}/{LIMITS.greeting}
+                  {greeting.length}/{WIDGET_LIMITS.greeting}
                 </InputGroupText>
               </InputGroupAddon>
             </InputGroup>

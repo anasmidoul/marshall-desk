@@ -4,9 +4,9 @@ import { CheckIcon, CopyIcon, FileCodeIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { Button } from "@/components/ui/button";
+import { publicEnv } from "@/lib/public-env";
 
 import { CodeBlock } from "./code-block";
-import { MOCK_WIDGET_SCRIPT_URL } from "./mock-data";
 import { SettingsSection } from "./settings-section";
 
 type InstallSectionProps = {
@@ -17,7 +17,7 @@ type InstallSectionProps = {
 
 export function InstallSection({ widgetKey, onCopy }: InstallSectionProps) {
   const snippet = `<script
-  src="${MOCK_WIDGET_SCRIPT_URL}"
+  src="${publicEnv.appUrl}/widget.js"
   data-widget="${widgetKey}"
   async
 ></script>`;

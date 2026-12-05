@@ -20,15 +20,46 @@ enum WorkspaceRole {
   @@map("workspace_role")
 }
 
-model Workspace {
-  id        String   @id @default(uuid(7)) @db.Uuid
-  name      String
-  /// Public, random identifier used by the embed URL. Not a secret, not an authorization token.
-  widgetKey String   @unique @map("widget_key")
-  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+/// The eight widget color presets (PRD "Widget customization").
+enum WidgetColor {
+  blue
+  indigo
+  violet
+  pink
+  red
+  orange
+  green
+  slate
 
-  members WorkspaceMember[]
+  @@map("widget_color")
+}
+
+enum WidgetPosition {
+  bottom_left  @map("bottom-left")
+  bottom_right @map("bottom-right")
+
+  @@map("widget_position")
+}
+
+model Workspace {
+  id             String         @id @default(uuid(7)) @db.Uuid
+  name           String
+  /// Public, random identifier used by the embed URL. Not a secret, not an authorization token.
+  widgetKey      String         @unique @map("widget_key")
+  /// Widget settings (autosaved from the dashboard). Limits live in packages/contract.
+  agentName      String         @map("agent_name")
+  greeting       String
+  widgetColor    WidgetColor    @default(blue) @map("widget_color")
+  widgetPosition WidgetPosition @default(bottom_right) @map("widget_position")
+  /// The owner's switch. The agent is on only when this is true and a knowledge source is Ready.
+  agentEnabled   Boolean        @default(true) @map("agent_enabled")
+  /// Object key in the public `user-profile-images` bucket; the URL is derived on the server.
+  agentAvatarKey String?        @map("agent_avatar_key")
+  createdAt      DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  members        WorkspaceMember[]
+  allowedDomains AllowedDomain[]
 
   @@map("workspaces")
 }
@@ -48,4 +79,18 @@ model WorkspaceMember {
   @@unique([userId])
   @@unique([workspaceId, userId])
   @@map("workspace_members")
+}
+
+/// A hostname on which the workspace's widget may load (`localhost` is always allowed and never stored).
+model AllowedDomain {
+  id          String   @id @default(uuid(7)) @db.Uuid
+  workspaceId String   @map("workspace_id") @db.Uuid
+  /// Normalized hostname only: lowercase, no scheme, port or path.
+  hostname    String
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@unique([workspaceId, hostname])
+  @@map("allowed_domains")
 }

@@ -7,7 +7,11 @@ import { createRouterClient } from "@orpc/server";
 import { getServerSession } from "@/lib/auth/session";
 import type { InitialContext } from "@/server/context";
 import { router } from "@/server/router";
+import { avatarStorage } from "@/server/storage";
 
-const context: InitialContext = { getSession: getServerSession };
+const context: InitialContext = {
+  getSession: getServerSession,
+  storage: avatarStorage,
+};
 
 globalThis.$client = createRouterClient(router, { context });
