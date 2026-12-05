@@ -291,7 +291,10 @@ export type WorkspaceDb = Readonly<{
    * this client (same workspace, same operations); nested transactions are
    * not available inside it.
    */
-  transaction: <T>(fn: (tx: WorkspaceTx) => Promise<T>) => Promise<T>;
+  transaction: <T>(
+    fn: (tx: WorkspaceTx) => Promise<T>,
+    options?: { isolationLevel?: "Serializable" },
+  ) => Promise<T>;
 }>;
 
 /** The scoped client inside a transaction: the same delegates, no `transaction`. */
@@ -309,10 +312,16 @@ export function createWorkspaceDb(workspaceId: string): WorkspaceDb {
   const scoped = extendForWorkspace(getRuntimeClient(), workspaceId);
   return Object.freeze({
     ...delegatesOf(scoped),
-    transaction: <T>(fn: (tx: WorkspaceTx) => Promise<T>) =>
+    transaction: <T>(
+      fn: (tx: WorkspaceTx) => Promise<T>,
+      options?: { isolationLevel?: "Serializable" },
+    ) =>
       // The transaction client of an extended client carries the same query
       // extension, so every query inside is scoped too.
-      scoped.$transaction((tx) => fn(Object.freeze(delegatesOf(tx)))),
+      scoped.$transaction(
+        (tx) => fn(Object.freeze(delegatesOf(tx))),
+        options,
+      ),
   });
 }
 
