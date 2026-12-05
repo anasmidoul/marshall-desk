@@ -23,7 +23,7 @@ import {
   formatTimezoneOffset,
 } from "@/components/inbox/format";
 import { useNow } from "@/components/inbox/hooks";
-import type { Conversation } from "@/components/inbox/mock-data";
+import type { Conversation } from "@/components/inbox/model";
 import { Badge } from "@/components/ui/badge";
 import { eyebrowVariants } from "@/components/ui/eyebrow";
 
@@ -59,6 +59,8 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
+const UNKNOWN = <span className="text-muted-foreground">Unknown</span>;
+
 /** PRD "Visitors": location, local time, language, device, page and referrer. */
 export function VisitorDetails({
   conversation,
@@ -68,9 +70,11 @@ export function VisitorDetails({
   // Ticks every 15 s so the visitor's local time stays right to the minute.
   const now = useNow(15_000);
   const { visitor } = conversation;
-  const messageCount = conversation.messages.filter(
-    (message) => message.author !== "system",
-  ).length;
+  const location = [visitor.city, visitor.country].filter(Boolean).join(", ");
+  const localTime = visitor.timezone
+    ? formatLocalTime(now, visitor.timezone)
+    : null;
+  const device = [visitor.browser, visitor.os].filter(Boolean).join(" · ");
 
   return (
     <div className="flex flex-col">
@@ -87,22 +91,35 @@ export function VisitorDetails({
       </div>
       <Section title="Visitor details">
         <Detail icon={MapPinIcon} label="Location">
-          {visitor.city}, {visitor.country}
+          {location || UNKNOWN}
         </Detail>
         <Detail icon={ClockIcon} label="Local time">
-          {formatLocalTime(now, visitor.timezone)}
-          <span className="text-xs text-muted-foreground">
-            {formatTimezoneOffset(now, visitor.timezone)}, {visitor.timezone}
-          </span>
+          {visitor.timezone && localTime ? (
+            <>
+              {localTime}
+              <span className="text-xs text-muted-foreground">
+                {formatTimezoneOffset(now, visitor.timezone)},{" "}
+                {visitor.timezone}
+              </span>
+            </>
+          ) : (
+            UNKNOWN
+          )}
         </Detail>
         <Detail icon={LanguagesIcon} label="Language">
-          {formatLanguage(visitor.language)}
+          {visitor.language ? formatLanguage(visitor.language) : UNKNOWN}
         </Detail>
         <Detail icon={MonitorSmartphoneIcon} label="Device">
-          {visitor.browser} on {visitor.os}
+          {device || UNKNOWN}
         </Detail>
         <Detail icon={GlobeIcon} label="Page">
-          <span title={visitor.pageUrl}>{formatPageUrl(visitor.pageUrl)}</span>
+          {visitor.pageUrl ? (
+            <span title={visitor.pageUrl}>
+              {formatPageUrl(visitor.pageUrl)}
+            </span>
+          ) : (
+            UNKNOWN
+          )}
         </Detail>
         <Detail icon={LinkIcon} label="Referrer">
           <span title={visitor.referrer ?? undefined}>
@@ -119,7 +136,7 @@ export function VisitorDetails({
             {STATE_LABELS[conversation.state]}
           </Badge>
         </Detail>
-        <Detail label="Messages">{messageCount}</Detail>
+        <Detail label="Messages">{conversation.messageCount}</Detail>
       </Section>
     </div>
   );

@@ -8,6 +8,7 @@ import { SiteHeader } from "@/components/dashboard/site-header";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { requireDashboardUser } from "@/lib/auth/routing";
+import { client } from "@/lib/orpc/client";
 
 /** Written by `SidebarProvider` whenever the desktop sidebar opens or collapses. */
 const SIDEBAR_COOKIE_NAME = "sidebar_state";
@@ -32,9 +33,16 @@ async function DashboardShell({ children }: { children: ReactNode }) {
     cookies(),
   ]);
   const defaultOpen = cookieStore.get(SIDEBAR_COOKIE_NAME)?.value !== "false";
+  // The saved widget color is the accent of every dashboard page. In-process
+  // on the server (see lib/orpc/client.ts). If it fails, the shell still
+  // renders in the default color; the page's own query surfaces the error.
+  const color = await client.dashboard.settings
+    .get()
+    .then((settings) => settings.color)
+    .catch(() => "blue" as const);
 
   return (
-    <DashboardAccentProvider>
+    <DashboardAccentProvider initialColor={color}>
       <TooltipProvider>
         <SidebarProvider defaultOpen={defaultOpen}>
           <AppSidebar collapsible="icon" variant="inset" user={user} />

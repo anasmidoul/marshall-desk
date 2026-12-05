@@ -12,7 +12,7 @@ import {
 import type { WidgetColor } from "@/components/widget/types";
 
 type DashboardAccent = {
-  /** The workspace's saved widget color. */
+  /** The workspace's saved widget color, once it changes after the first render. */
   save: (color: WidgetColor) => void;
   /** Shows an unsaved choice; null returns to the saved color. */
   preview: (color: WidgetColor | null) => void;
@@ -25,11 +25,21 @@ const AccentContext = createContext<DashboardAccent | null>(null);
  * globals.css). The wrapper covers the server render; the `<html>` attribute
  * covers portals (sheets, dialogs, menus) and is removed on leaving the
  * dashboard, so the landing and auth pages stay monochrome.
+ *
+ * `initialColor` is the saved color the layout read on the server, so every
+ * dashboard page (the inbox too) renders in it from the first paint; widget
+ * settings reports later changes through `save`.
  */
-export function DashboardAccentProvider({ children }: { children: ReactNode }) {
-  const [saved, setSaved] = useState<WidgetColor>("blue");
+export function DashboardAccentProvider({
+  initialColor,
+  children,
+}: {
+  initialColor: WidgetColor;
+  children: ReactNode;
+}) {
+  const [saved, setSaved] = useState<WidgetColor | null>(null);
   const [previewed, setPreviewed] = useState<WidgetColor | null>(null);
-  const accent = previewed ?? saved;
+  const accent = previewed ?? saved ?? initialColor;
 
   useLayoutEffect(() => {
     const root = document.documentElement;

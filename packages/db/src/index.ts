@@ -7,11 +7,27 @@ export {
   createWorkspaceDb,
   WorkspaceScopeError,
   type WorkspaceDb,
+  type WorkspaceTx,
 } from "./scoped";
 export {
   createWorkspaceForOwner,
   findMembershipByUserId,
   type Membership,
 } from "./owner";
-export type { Workspace, WorkspaceMember } from "../generated/prisma/client";
-export { WorkspaceRole } from "../generated/prisma/enums";
+export { findPublicWidgetByKey, type PublicWidget } from "./widget";
+export type {
+  AllowedDomain,
+  Conversation,
+  Message,
+  Visitor,
+  Workspace,
+  WorkspaceMember,
+} from "../generated/prisma/client";
+export {
+  ConversationState,
+  MessageSender,
+  SystemEvent,
+  WidgetColor,
+  WidgetPosition,
+  WorkspaceRole,
+} from "../generated/prisma/enums";

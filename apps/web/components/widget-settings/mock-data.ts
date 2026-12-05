@@ -1,24 +1,10 @@
 /**
- * Mock data for the widget settings page. Everything here is frontend-only
- * and will be replaced by `dashboard.*` oRPC procedures; the shapes follow
- * the PRD data model (Workspace, AllowedDomain, KnowledgeSource).
+ * Mock data for the widget settings page: knowledge sources, suggested
+ * questions and the preview's sample exchange. Frontend-only until the
+ * knowledge base procedures land (milestone 3); the shapes follow the PRD
+ * data model (KnowledgeSource). Widget settings themselves are real
+ * (`dashboard.settings.*`).
  */
-import type { WidgetColor, WidgetPosition } from "@/components/widget/types";
-
-/** The saved widget settings (Workspace columns in the PRD). */
-export type WidgetSettings = {
-  color: WidgetColor;
-  position: WidgetPosition;
-  /** The owner's switch; the agent is on only if a knowledge source is also Ready. */
-  agentEnabled: boolean;
-  agentName: string;
-  /**
-   * The uploaded avatar. Locally a `File` shown through an object URL; with
-   * the real API this becomes an uploaded object's URL.
-   */
-  avatar: File | null;
-  greeting: string;
-};
 
 export type KnowledgeSourceStatus = "processing" | "ready" | "failed";
 
@@ -39,10 +25,8 @@ export type KnowledgeSource = {
   processingStartedAt?: number;
 };
 
-export const LIMITS = {
-  agentName: 40,
-  greeting: 300,
-  avatarBytes: 2 * 1024 * 1024,
+/** Widget limits live in the contract (`WIDGET_LIMITS`); these are the knowledge base's. */
+export const KNOWLEDGE_LIMITS = {
   knowledgeFileBytes: 10 * 1024 * 1024,
   textSourceTitle: 120,
   textSourceChars: 50_000,
@@ -51,28 +35,11 @@ export const LIMITS = {
 /** Simulated ingestion time for a newly added source. */
 export const MOCK_PROCESSING_MS = 3500;
 
-export function defaultWidgetSettings(workspaceName: string): WidgetSettings {
-  return {
-    color: "blue",
-    position: "bottom-right",
-    agentEnabled: true,
-    agentName: `${workspaceName} Assistant`.slice(0, LIMITS.agentName),
-    avatar: null,
-    greeting: `Hi! Ask me anything about ${workspaceName}.`,
-  };
-}
-
-/** Placeholder until the production domain is decided. */
-export const MOCK_WIDGET_SCRIPT_URL = "https://marshalldesk.app/widget.js";
-
 /** The preview's "After a message" state. */
 export const MOCK_PREVIEW_EXCHANGE = {
   question: "How long does shipping take?",
   answer: "Orders ship within two working days and arrive in three to five.",
 };
-
-/** A public random identifier, not a database ID. */
-export const MOCK_WIDGET_KEY = "wk_7f3k9q2xm4vb8n1p";
 
 export const MOCK_SUGGESTED_QUESTIONS = [
   "How long does shipping take?",
@@ -117,6 +84,3 @@ export function mockKnowledgeSources(): KnowledgeSource[] {
     },
   ];
 }
-
-/** Empty: a new workspace has no allowed domains yet. */
-export const MOCK_ALLOWED_DOMAINS: string[] = [];

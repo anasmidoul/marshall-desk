@@ -28,7 +28,10 @@ async function PrefetchedWidgetSettings() {
   // page checks the session itself before fetching anything.
   await requireDashboardUser();
   const queryClient = getQueryClient();
-  await queryClient.prefetchQuery(orpc.dashboard.workspace.get.queryOptions());
+  await Promise.all([
+    queryClient.prefetchQuery(orpc.dashboard.workspace.get.queryOptions()),
+    queryClient.prefetchQuery(orpc.dashboard.settings.get.queryOptions()),
+  ]);
 
   return (
     <HydrationBoundary state={dehydrate(queryClient)}>

@@ -1,14 +1,14 @@
 "use client";
 
-import { useSuspenseQuery } from "@tanstack/react-query";
-import { EyeIcon } from "lucide-react";
 import {
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  useState,
-} from "react";
+  agentNameSchema,
+  greetingSchema,
+  type UpdateWidgetSettingsInput,
+  type WidgetSettingsData,
+} from "@marshal-desk/contract";
+import { useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
+import { EyeIcon } from "lucide-react";
+import { useLayoutEffect, useRef, useState } from "react";
 
 import { useDashboardAccent } from "@/components/dashboard/accent-provider";
 import { Button } from "@/components/ui/button";
@@ -21,121 +21,162 @@ import {
   SheetTitle,
   SheetTrigger,
 } from "@/components/ui/sheet";
-import { orpc } from "@/lib/orpc/client";
+import { client, orpc } from "@/lib/orpc/client";
 
 import { AgentSwitchSection } from "./agent-switch-section";
 import { AppearanceSection } from "./appearance-section";
+import { revertFields } from "./autosave-queue";
 import { DomainsSection } from "./domains-section";
 import { InstallSection } from "./install-section";
 import { KnowledgeSection } from "./knowledge-section";
-import {
-  defaultWidgetSettings,
-  MOCK_ALLOWED_DOMAINS,
-  MOCK_SUGGESTED_QUESTIONS,
-  MOCK_WIDGET_KEY,
-  mockKnowledgeSources,
-  type WidgetSettings as WidgetSettingsValues,
-} from "./mock-data";
-import { SaveBar } from "./save-bar";
+import { MOCK_SUGGESTED_QUESTIONS, mockKnowledgeSources } from "./mock-data";
+import { SaveStatus } from "./save-status";
 import { SetupChecklist } from "./setup-checklist";
+import { useAutosave } from "./use-autosave";
+import { useAvatarUpload } from "./use-avatar-upload";
 import { useObjectUrl } from "./use-object-url";
 import { WidgetPreview, type WidgetPreviewProps } from "./widget-preview";
 
-const FIELDS = [
-  "color",
-  "position",
-  "agentEnabled",
-  "agentName",
-  "avatar",
-  "greeting",
-] as const satisfies (keyof WidgetSettingsValues)[];
+/** The autosaved fields, as the owner is editing them (text untrimmed). */
+type Values = Required<UpdateWidgetSettingsInput>;
+
+const pickValues = (settings: WidgetSettingsData): Values => ({
+  agentName: settings.agentName,
+  greeting: settings.greeting,
+  color: settings.color,
+  position: settings.position,
+  agentEnabled: settings.agentEnabled,
+});
+
+/** The first problem with a text value, or undefined when it can be saved. */
+function textError(schema: typeof agentNameSchema, value: string) {
+  const result = schema.safeParse(value);
+  return result.success ? undefined : result.error.issues[0]?.message;
+}
 
 /**
- * The widget settings page (dashboard Home). Appearance, agent and greeting
- * are a draft saved with the save bar; knowledge sources and allowed domains
- * apply right away. Reads the workspace with `useSuspenseQuery`: a failed
- * load throws to `app/dashboard/error.tsx`. Everything else is mock data.
+ * The widget settings page (dashboard Home). Every setting saves itself:
+ * appearance, agent and greeting autosave (text after a pause, choices at
+ * once); allowed domains and the avatar save as their own requests. The
+ * `settings.get` cache holds what was last sent, so the dashboard accent and
+ * other readers follow along; a save that fails goes back to the last
+ * confirmed value there, while the form keeps what the owner chose. Each
+ * response writes only the fields its request saved, so no response undoes
+ * another. Knowledge sources and suggested questions are still mock data.
  */
 export function WidgetSettings() {
+  const queryClient = useQueryClient();
+  const settingsKey = orpc.dashboard.settings.get.queryKey();
   const { data: workspace } = useSuspenseQuery(
     orpc.dashboard.workspace.get.queryOptions(),
   );
-
-  const [saved, setSaved] = useState(() =>
-    defaultWidgetSettings(workspace.name),
+  const { data: settings } = useSuspenseQuery(
+    orpc.dashboard.settings.get.queryOptions(),
   );
-  const [draft, setDraft] = useState(saved);
-  const [justSaved, setJustSaved] = useState(false);
+
+  // Local values drive the form and the preview instantly; the cache follows
+  // as edits are sent.
+  const [values, setValues] = useState(() => pickValues(settings));
+  // Mock until the knowledge base procedures land (milestone 3).
   const [sources, setSources] = useState(mockKnowledgeSources);
-  const [domains, setDomains] = useState(MOCK_ALLOWED_DOMAINS);
   const previewSheet = useRef<HTMLDivElement>(null);
   // Mock: copying the snippet stands in for the widget's first load on a site.
   const [snippetCopied, setSnippetCopied] = useState(false);
-  const avatarUrl = useObjectUrl(draft.avatar);
 
-  // The widget color is also the dashboard's accent. An unsaved choice shows
-  // while this page is open; leaving it returns to the saved color.
+  // The autosaved fields as the server last confirmed them; a failed save
+  // puts these back in the cache.
+  const confirmed = useRef<Values>(pickValues(settings));
+
+  /**
+   * Merges fields into the cached settings. A `settings.get` still running
+   * started before this write and would land after it with older values, so
+   * it is cancelled first.
+   */
+  function patchCache(
+    patch: (current: WidgetSettingsData) => Partial<WidgetSettingsData>,
+  ) {
+    void queryClient.cancelQueries({ queryKey: settingsKey });
+    queryClient.setQueryData(settingsKey, (current) =>
+      current ? { ...current, ...patch(current) } : current,
+    );
+  }
+
+  const autosave = useAutosave<UpdateWidgetSettingsInput, WidgetSettingsData>({
+    debounceMs: 800,
+    send: (patch) => client.dashboard.settings.update(patch),
+    // Optimistic: the cache shows exactly what is being sent.
+    onSend: (patch) => patchCache(() => patch),
+    // The saved fields, except those a newer patch (in flight or pending)
+    // is still changing, so no response undoes a newer edit.
+    onSuccess: (saved) => {
+      confirmed.current = pickValues(saved);
+      patchCache(() => ({
+        ...pickValues(saved),
+        ...autosave.outstanding(),
+      }));
+    },
+    // The failed fields (now pending again) go back to their saved values.
+    onError: () =>
+      patchCache((current) =>
+        revertFields(current, confirmed.current, autosave.outstanding()),
+      ),
+  });
+
+  const avatar = useAvatarUpload(({ avatarUrl }) =>
+    patchCache(() => ({ avatarUrl })),
+  );
+  const localAvatarUrl = useObjectUrl(
+    avatar.state.status === "uploading" ? avatar.state.file : null,
+  );
+  const avatarUrl = localAvatarUrl ?? settings.avatarUrl;
+
+  // The widget color is also the dashboard's accent: the saved (sent) color,
+  // and while this page is open, the one being chosen.
   const accent = useDashboardAccent();
-  useLayoutEffect(() => accent.save(saved.color), [accent, saved.color]);
+  useLayoutEffect(() => accent.save(settings.color), [accent, settings.color]);
   useLayoutEffect(() => {
-    accent.preview(draft.color);
+    accent.preview(values.color);
     return () => accent.preview(null);
-  }, [accent, draft.color]);
+  }, [accent, values.color]);
 
+  // "Agent on" also needs a Ready source; sources are mock until milestone 3.
   const hasReadySource = sources.some((source) => source.status === "ready");
-  const agentOn = draft.agentEnabled && hasReadySource;
-  const dirty = FIELDS.some((field) => draft[field] !== saved[field]);
+  const agentOn = values.agentEnabled && hasReadySource;
   const errors = {
-    agentName: draft.agentName.trim() ? undefined : "Give your agent a name.",
-    greeting: draft.greeting.trim() ? undefined : "Write a greeting.",
+    agentName: textError(agentNameSchema, values.agentName),
+    greeting: textError(greetingSchema, values.greeting),
   };
-  const canSave = !errors.agentName && !errors.greeting;
 
-  const update = (patch: Partial<WidgetSettingsValues>) =>
-    setDraft((current) => ({ ...current, ...patch }));
+  /** Text: saved after a pause, and only while valid. */
+  function editText(field: "agentName" | "greeting", value: string) {
+    setValues((current) => ({ ...current, [field]: value }));
+    const result = (
+      field === "agentName" ? agentNameSchema : greetingSchema
+    ).safeParse(value);
+    if (result.success) autosave.queue({ [field]: result.data });
+    else autosave.discard(field);
+  }
 
-  const save = useCallback(() => {
-    if (!canSave) return;
-    const next = {
-      ...draft,
-      agentName: draft.agentName.trim(),
-      greeting: draft.greeting.trim(),
-    };
-    setSaved(next);
-    setDraft(next);
-    setJustSaved(true);
-  }, [canSave, draft]);
-
-  useEffect(() => {
-    if (!justSaved) return;
-    const timer = setTimeout(() => setJustSaved(false), 2500);
-    return () => clearTimeout(timer);
-  }, [justSaved]);
-
-  // Cmd/Ctrl+S saves while there are changes.
-  useEffect(() => {
-    if (!dirty) return;
-    function onKeyDown(event: KeyboardEvent) {
-      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "s") {
-        event.preventDefault();
-        save();
-      }
-    }
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [dirty, save]);
+  /** Choices: saved at once. */
+  function editChoice(
+    patch: Partial<Pick<Values, "color" | "position" | "agentEnabled">>,
+  ) {
+    setValues((current) => ({ ...current, ...patch }));
+    autosave.queue(patch, { immediate: true });
+  }
 
   const preview: WidgetPreviewProps = {
-    color: draft.color,
-    position: draft.position,
-    agentName: draft.agentName.trim() || saved.agentName,
+    color: values.color,
+    position: values.position,
+    // While a text field is invalid, the preview keeps the last saved text.
+    agentName: errors.agentName ? settings.agentName : values.agentName.trim(),
     avatarUrl,
-    avatarSeed: workspace.id,
+    avatarSeed: settings.widgetKey,
     workspaceName: workspace.name,
-    greeting: draft.greeting.trim() || saved.greeting,
+    greeting: errors.greeting ? settings.greeting : values.greeting.trim(),
     suggestedQuestions: MOCK_SUGGESTED_QUESTIONS,
     agentOn,
-    domain: domains[0],
+    domain: settings.allowedDomains[0],
   };
 
   return (
@@ -145,11 +186,12 @@ export function WidgetSettings() {
           <Eyebrow>Settings</Eyebrow>
           <h2 className="text-2xl font-semibold tracking-tight">Widget</h2>
           <p className="text-sm text-pretty text-muted-foreground">
-            Choose how the widget looks and behaves on your website. The preview
-            updates as you go.
+            Choose how the widget looks and behaves on your website. Changes
+            save as you go.
           </p>
         </div>
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3">
+          <SaveStatus status={autosave.status} onRetry={autosave.retry} />
           <Sheet>
             <SheetTrigger
               render={
@@ -185,9 +227,11 @@ export function WidgetSettings() {
             </SheetContent>
           </Sheet>
           <AgentSwitchSection
-            agentEnabled={draft.agentEnabled}
+            agentEnabled={values.agentEnabled}
             hasReadySource={hasReadySource}
-            onAgentEnabledChange={(agentEnabled) => update({ agentEnabled })}
+            onAgentEnabledChange={(agentEnabled) =>
+              editChoice({ agentEnabled })
+            }
           />
         </div>
       </div>
@@ -203,7 +247,7 @@ export function WidgetSettings() {
           {
             label: "Add an allowed domain",
             hint: "Choose where the widget loads.",
-            done: domains.length > 0,
+            done: settings.allowedDomains.length > 0,
             target: "widget-domains",
           },
           {
@@ -219,32 +263,34 @@ export function WidgetSettings() {
       <div className="grid gap-6 @4xl/settings:grid-cols-[minmax(0,1fr)_25rem] @4xl/settings:items-start">
         <div className="flex min-w-0 flex-col gap-8">
           <AppearanceSection
-            agentName={draft.agentName}
+            agentName={values.agentName}
             agentNameError={errors.agentName}
             avatarUrl={avatarUrl}
-            avatarSeed={workspace.id}
-            color={draft.color}
-            position={draft.position}
-            greeting={draft.greeting}
+            hasSavedAvatar={settings.avatarUrl !== null}
+            avatarUpload={avatar.state}
+            avatarSeed={settings.widgetKey}
+            color={values.color}
+            position={values.position}
+            greeting={values.greeting}
             greetingError={errors.greeting}
-            onAgentNameChange={(agentName) => update({ agentName })}
-            onAvatarChange={(avatar) => update({ avatar })}
-            onColorChange={(color) => update({ color })}
-            onPositionChange={(position) => update({ position })}
-            onGreetingChange={(greeting) => update({ greeting })}
+            onAgentNameChange={(agentName) => editText("agentName", agentName)}
+            onAvatarPick={avatar.pick}
+            onAvatarRemove={avatar.remove}
+            onAvatarRetry={avatar.retry}
+            onColorChange={(color) => editChoice({ color })}
+            onPositionChange={(position) => editChoice({ position })}
+            onGreetingChange={(greeting) => editText("greeting", greeting)}
           />
           <KnowledgeSection sources={sources} onSourcesChange={setSources} />
-          <DomainsSection domains={domains} onDomainsChange={setDomains} />
-          <InstallSection
-            widgetKey={MOCK_WIDGET_KEY}
-            onCopy={() => setSnippetCopied(true)}
+          <DomainsSection
+            domains={settings.allowedDomains}
+            onSaved={({ allowedDomains }) =>
+              patchCache(() => ({ allowedDomains }))
+            }
           />
-          <SaveBar
-            dirty={dirty}
-            justSaved={justSaved}
-            canSave={canSave}
-            onDiscard={() => setDraft(saved)}
-            onSave={save}
+          <InstallSection
+            widgetKey={settings.widgetKey}
+            onCopy={() => setSnippetCopied(true)}
           />
         </div>
 

@@ -1,14 +1,7 @@
-/** The eight widget color presets (PRD: no custom hex). Tokens live in globals.css. */
-export const WIDGET_COLORS = [
-  "blue",
-  "indigo",
-  "violet",
-  "pink",
-  "red",
-  "orange",
-  "green",
-  "slate",
-] as const;
+import { WIDGET_COLORS, type WIDGET_POSITIONS } from "@marshal-desk/contract";
+
+/** The eight widget color presets (PRD: no custom hex), from the contract. Tokens live in globals.css. */
+export { WIDGET_COLORS };
 
 export type WidgetColor = (typeof WIDGET_COLORS)[number];
 
@@ -30,4 +23,4 @@ export const WIDGET_DARK_TEXT: ReadonlySet<WidgetColor> = new Set([
 ]);
 
 /** The corner of the page the widget sits in. */
-export type WidgetPosition = "bottom-left" | "bottom-right";
+export type WidgetPosition = (typeof WIDGET_POSITIONS)[number];

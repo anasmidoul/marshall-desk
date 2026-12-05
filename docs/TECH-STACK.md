@@ -31,9 +31,11 @@ Versions were checked against the npm registry on 2026-11-24. "Pinned" means ins
 | Syntax highlighting | `shiki` 4.x | The install snippet. Fine-grained bundle: `shiki/core`, the JavaScript regex engine (no WASM), only the grammar and theme in use |
 | Server state | TanStack Query 5 (5.108.x) | Server Components prefetch with `queryClient.query(...)` + `HydrationBoundary`; clients use `useQuery` / `useSuspenseQuery` / `useMutation`. See the "Advanced Server Rendering" guide |
 | API | oRPC v2, **pinned to the `beta` tag** (2.0.0-beta.x) | Contract-first (`@orpc/contract` → `implement`). `packages/contract` also depends on `@orpc/openapi` for the `.route()` extension it imports. `RPCHandler` at `/api/rpc`, `OpenAPIHandler` at `/api/v1`, spec at `/api/v1/openapi.json`. TanStack Query via `@orpc/tanstack-query`. Use the v2 docs at orpc.dev, not v1.orpc.dev; v2 says not to use `server-only` in the server-client file |
-| Widget loader | Plain TypeScript, its own tiny bundle | Served as `/widget.js`; injects the iframe for `/embed/[widgetKey]` |
+| Widget loader | Plain TypeScript bundled with `esbuild` 0.28.x (devDependency of `apps/web`) | Built from `widget-loader/` into `public/widget.js` (`predev` / `prebuild`, not committed; IIFE, ~2.5 KB); served as `/widget.js` with a short `Cache-Control`; injects the iframe for `/embed/[widgetKey]` |
 | Avatars | `@dicebear/core` 9 + `@dicebear/glass` 9 | Generated locally, no external requests. Keep core on 9: the style packages are still on 9 and core 10 breaks their peer range |
 | Geolocation | `@vercel/functions` `geolocation()` | Returns `country`, `city`, `countryRegion` and more. Its `region` field is Vercel's data center, not the visitor's. No timezone: the widget reports it |
+| JWT library | `jose` 6.x | HS256 visitor JWTs (and room tickets later), minted and verified in `apps/web`, verified in `apps/realtime` |
+| User-agent parsing | `ua-parser-js` 1.x, **pinned to major 1** | MIT; 2.x is AGPL-3.0. Server-side only (visitor details: browser and OS); the raw user agent is never stored. No bundled types: a minimal declaration lives in `apps/web/types/ua-parser-js.d.ts` |
 
 ## Data
 
@@ -46,6 +48,7 @@ Versions were checked against the npm registry on 2026-11-24. "Pinned" means ins
 | Vectors | `Unsupported("vector(1536)")` + TypedSQL (`$queryRawTyped`) | Chunk inserts and similarity search; every TypedSQL query takes the workspace ID |
 | Isolation | Workspace-scoped Prisma client (client extension) handed out by oRPC middleware | No RLS, no Neon Data API |
 | Database roles | One application role (Next.js and Neon Functions); Neon owner role for migrations only | |
+| Object Storage SDK | `@aws-sdk/client-s3` + `@aws-sdk/s3-request-presigner` 3.1184.x (`apps/web`) | Neon's documented S3 SDK. Client created lazily in `apps/web/server/storage.ts` with `forcePathStyle: true`, `requestChecksumCalculation`/`responseChecksumValidation: "WHEN_REQUIRED"` (default checksums break presigned PUTs on Neon) and `retryMode: "standard"`, `maxAttempts: 5` (backs off on 503 SlowDown) |
 
 ## Neon services
 
@@ -54,8 +57,8 @@ Declared in `neon.ts` and applied with `neon deploy`. Branches: development and 
 | Service | Use |
 | --- | --- |
 | Neon Auth (Managed Better Auth, `@neon/auth` 0.8.2) | Owner sign-in: email + password, magic link (existing accounts only, 15-minute links), Google. Email verification and password reset by 6-digit code. Shared Neon email sender. Own Google OAuth credentials before deploy. Required settings per branch: [NEON-AUTH.md](NEON-AUTH.md) |
-| `@neon/config` 1.14.x (root devDependency) | Types and `defineConfig` for `neon.ts`, which declares only `auth: true`; Neon Auth settings live outside it |
-| Object Storage | Knowledge files, text sources (`.txt`), attachments, avatars. Private bucket with signed URLs; avatars public |
+| `@neon/config` 1.14.x (root devDependency) | Types and `defineConfig` for `neon.ts`, which declares `auth: true` and the two storage buckets; Neon Auth settings live outside it |
+| Object Storage | Two buckets. `uploads`: private, knowledge files and text sources (`.txt`), attachments later, served with signed URLs. `user-profile-images`: `public_read`, agent avatars at immutable keys `avatars/<workspaceId>/<uuid>.<ext>`; the database stores the key and the server derives the URL from `AWS_ENDPOINT_URL_S3` (path-style). Both are declared in `neon.ts` |
 | Functions | Ingestion on `storage_object_created` (idempotent: deliveries can repeat); hourly cron for auto-close |
 | AI Gateway | Classifier and answer models |
 | Data API | **Off** |
@@ -104,7 +107,5 @@ Kept in each platform's environment settings, never in the repo:
 - Classifier and answer models.
 - DOCX support.
 - Chunk size and overlap; the similarity threshold value.
-- JWT library for minting and verifying visitor JWTs.
-- Build tool for the widget loader bundle.
 - CI (whether type checks, lint and tests run automatically).
 - Production domain names for the dashboard, API and `widget.js`.

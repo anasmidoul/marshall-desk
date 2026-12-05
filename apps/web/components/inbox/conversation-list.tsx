@@ -1,6 +1,5 @@
 "use client";
 
-import { ImageIcon } from "lucide-react";
 import type { KeyboardEvent } from "react";
 
 import { useAgent } from "@/components/inbox/agent-context";
@@ -10,10 +9,7 @@ import {
   formatPreview,
   formatRelative,
 } from "@/components/inbox/format";
-import {
-  type Conversation,
-  type ConversationState,
-} from "@/components/inbox/mock-data";
+import type { Conversation, ConversationState } from "@/components/inbox/model";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 
@@ -29,25 +25,18 @@ function Preview({ conversation }: { conversation: Conversation }) {
   if (conversation.typing) {
     return <span className="text-foreground">Visitor is typing…</span>;
   }
-  const last = conversation.messages.findLast((m) => m.author !== "system");
+  const last = conversation.latestMessage;
   if (!last) return null;
   const prefix =
-    last.author === "owner"
+    last.sender === "owner"
       ? "You: "
-      : last.author === "agent"
+      : last.sender === "agent"
         ? `${agent.name}: `
         : "";
-  const hasImage = "attachments" in last && !!last.attachments?.length;
   return (
     <>
       {prefix}
-      {hasImage && (
-        <ImageIcon
-          aria-label="Image"
-          className="mr-1 inline size-3.5 align-[-2px]"
-        />
-      )}
-      {formatPreview(last.text) || (hasImage ? "Image" : "")}
+      {formatPreview(last.body)}
     </>
   );
 }

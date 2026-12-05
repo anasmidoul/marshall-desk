@@ -2,6 +2,11 @@
 // apps/web/server. Procedures are added per milestone (see PRD.md).
 import "@orpc/openapi/extensions/route";
 
+import {
+  conversationStateSchema,
+  MESSAGE_MAX_LENGTH,
+  messageSchema,
+} from "@marshal-desk/shared";
 import { oc } from "@orpc/contract";
 import { z } from "zod";
 
@@ -44,6 +49,249 @@ export const createWorkspaceInputSchema = z.object({
   name: workspaceNameSchema,
 });
 
+// ---------------------------------------------------------------------------
+// Widget settings (dashboard Home). The limits are the spec for client and server.
+
+export const WIDGET_COLORS = [
+  "blue",
+  "indigo",
+  "violet",
+  "pink",
+  "red",
+  "orange",
+  "green",
+  "slate",
+] as const;
+export const WIDGET_POSITIONS = ["bottom-left", "bottom-right"] as const;
+
+export const WIDGET_LIMITS = {
+  agentName: 40,
+  greeting: 300,
+  avatarBytes: 2 * 1024 * 1024,
+  /** Allowed domains per workspace (localhost is implicit and not counted). */
+  allowedDomains: 20,
+} as const;
+
+export const AVATAR_CONTENT_TYPES = [
+  "image/png",
+  "image/jpeg",
+  "image/webp",
+] as const;
+
+/** Single-line text: no control or bidi-override characters. */
+const SAFE_LINE =
+  /^[^\p{Cc}\p{Cs}\p{Co}\p{Zl}\p{Zp}\u202A-\u202E\u2066-\u2069]*$/u;
+/** Multi-line text: as above, but newlines and tabs are allowed. */
+const SAFE_TEXT =
+  /^(?:[\n\t]|[^\p{Cc}\p{Cs}\p{Co}\p{Zl}\p{Zp}\u202A-\u202E\u2066-\u2069])*$/u;
+
+export const agentNameSchema = z
+  .string()
+  .trim()
+  .min(1, { message: "Give your agent a name.", abort: true })
+  .max(WIDGET_LIMITS.agentName, {
+    message: `Use ${WIDGET_LIMITS.agentName} characters or fewer.`,
+    abort: true,
+  })
+  .regex(SAFE_LINE, "Use letters, numbers and punctuation only.");
+
+export const greetingSchema = z
+  .string()
+  .trim()
+  .min(1, { message: "Write a greeting.", abort: true })
+  .max(WIDGET_LIMITS.greeting, {
+    message: `Use ${WIDGET_LIMITS.greeting} characters or fewer.`,
+    abort: true,
+  })
+  .regex(SAFE_TEXT, "Remove control characters from the greeting.");
+
+export const widgetColorSchema = z.enum(WIDGET_COLORS);
+export const widgetPositionSchema = z.enum(WIDGET_POSITIONS);
+
+export const widgetSettingsSchema = z.object({
+  agentName: z.string(),
+  greeting: z.string(),
+  color: widgetColorSchema,
+  position: widgetPositionSchema,
+  agentEnabled: z.boolean(),
+  /** Public URL of the uploaded avatar, or null for the generated one. */
+  avatarUrl: z.string().nullable(),
+  /** Public random identifier used by the install snippet. */
+  widgetKey: z.string(),
+  /** Normalized hostnames, oldest first. localhost is implicit. */
+  allowedDomains: z.array(z.string()),
+});
+export type WidgetSettingsData = z.infer<typeof widgetSettingsSchema>;
+
+/** A partial patch; autosave sends only fields that changed and are valid. */
+export const updateWidgetSettingsInputSchema = z
+  .object({
+    agentName: agentNameSchema,
+    greeting: greetingSchema,
+    color: widgetColorSchema,
+    position: widgetPositionSchema,
+    agentEnabled: z.boolean(),
+  })
+  .partial()
+  .refine((patch) => Object.keys(patch).length > 0, "Nothing to save.");
+export type UpdateWidgetSettingsInput = z.infer<
+  typeof updateWidgetSettingsInputSchema
+>;
+
+/** Raw domain input ("Example.com", "https://example.com/pricing"); the server normalizes it. */
+export const domainInputSchema = z.object({
+  domain: z
+    .string()
+    .trim()
+    .min(1, "Enter a domain such as example.com.")
+    .max(300),
+});
+
+export const avatarPresignInputSchema = z.object({
+  contentType: z.enum(AVATAR_CONTENT_TYPES, {
+    message: "Use a PNG, JPEG or WebP image.",
+  }),
+  size: z.number().int().positive().max(WIDGET_LIMITS.avatarBytes, {
+    message: "That image is over 2 MB. Choose a smaller one.",
+  }),
+});
+
+export const avatarPresignOutputSchema = z.object({
+  key: z.string(),
+  uploadUrl: z.string(),
+  /** Headers the browser must send with the PUT (they are signed). */
+  headers: z.record(z.string(), z.string()),
+});
+
+export const avatarConfirmInputSchema = z.object({ key: z.string().max(300) });
+
+const dashboardErrors = {
+  ...ownerErrors,
+  NO_WORKSPACE: { message: "Create a workspace to continue." },
+} as const;
+
+// ---------------------------------------------------------------------------
+// Conversations: the widget (visitor JWT) and the dashboard inbox (owner).
+
+/** A message body as typed: plain text, 1–4,000 characters after trimming. */
+export const messageBodySchema = z
+  .string()
+  .trim()
+  .min(1, { message: "Write a message.", abort: true })
+  .max(MESSAGE_MAX_LENGTH, {
+    message: `Messages can be up to ${MESSAGE_MAX_LENGTH.toLocaleString("en")} characters.`,
+    abort: true,
+  });
+
+/** Anonymous facts about a visitor (GLOSSARY "Visitor details"). Never the IP. */
+export const visitorDetailsSchema = z.object({
+  id: z.string(),
+  country: z.string().nullable(),
+  city: z.string().nullable(),
+  timezone: z.string().nullable(),
+  language: z.string().nullable(),
+  browser: z.string().nullable(),
+  os: z.string().nullable(),
+  pageUrl: z.string().nullable(),
+  referrer: z.string().nullable(),
+  firstSeenAt: z.iso.datetime(),
+  lastSeenAt: z.iso.datetime(),
+});
+export type VisitorDetails = z.infer<typeof visitorDetailsSchema>;
+
+export const conversationSummarySchema = z.object({
+  id: z.string(),
+  state: conversationStateSchema,
+  visitor: visitorDetailsSchema,
+  startedAt: z.iso.datetime(),
+  lastActivityAt: z.iso.datetime(),
+  closedAt: z.iso.datetime().nullable(),
+  latestMessage: messageSchema.nullable(),
+  /** A visitor message arrived after the owner last opened it. */
+  unread: z.boolean(),
+  messageCount: z.number().int(),
+});
+export type ConversationSummary = z.infer<typeof conversationSummarySchema>;
+
+export const conversationDetailSchema = conversationSummarySchema.extend({
+  /** Full history, oldest first. */
+  messages: z.array(messageSchema),
+});
+export type ConversationDetail = z.infer<typeof conversationDetailSchema>;
+
+const conversationIdInputSchema = z.object({ id: z.uuid() });
+
+const conversationErrors = {
+  ...dashboardErrors,
+  CONVERSATION_NOT_FOUND: { message: "That conversation doesn't exist." },
+  INVALID_STATE: {
+    message: "That conversation has moved on. Refresh to see where it is.",
+  },
+} as const;
+
+/** The public widget configuration the embed renders (no secrets, no IDs beyond what it needs). */
+export const publicWidgetConfigSchema = z.object({
+  workspaceName: z.string(),
+  agentName: z.string(),
+  greeting: z.string(),
+  color: widgetColorSchema,
+  position: widgetPositionSchema,
+  avatarUrl: z.string().nullable(),
+  /** Switch on AND a Ready knowledge source (milestone 3); false for now. */
+  agentOn: z.boolean(),
+  /** Up to four; empty until the knowledge pipeline generates them. */
+  suggestedQuestions: z.array(z.string()),
+});
+export type PublicWidgetConfig = z.infer<typeof publicWidgetConfigSchema>;
+
+const widgetKeySchema = z.string().regex(/^[A-Za-z0-9_-]{24}$/);
+/** 32 random bytes, base64url (43 characters); generated by the server. */
+const visitorKeySchema = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
+const originSchema = z.string().max(300);
+
+export const widgetSessionInputSchema = z.object({
+  widgetKey: widgetKeySchema,
+  /** The key kept in the widget's local storage; omitted on first visit. */
+  visitorKey: visitorKeySchema.optional(),
+  /** The host page's origin, reported by the loader (`/widget.js`). */
+  hostOrigin: originSchema.optional(),
+  /** The origin of the embed page's Referer (the host page), captured by the server when it rendered the iframe. */
+  referrerOrigin: originSchema.optional(),
+  details: z
+    .object({
+      timezone: z.string().max(100).optional(),
+      language: z.string().max(100).optional(),
+      pageUrl: z.string().max(2000).optional(),
+      referrer: z.string().max(2000).optional(),
+    })
+    .default({}),
+});
+
+export const visitorTokenSchema = z.object({
+  token: z.string(),
+  expiresAt: z.iso.datetime(),
+});
+
+export const widgetSessionOutputSchema = visitorTokenSchema.extend({
+  /** Store it: it is the visitor's long-term identity on this browser. */
+  visitorKey: z.string(),
+  visitorId: z.string(),
+  conversationId: z.string().nullable(),
+});
+
+export const widgetConversationSchema = z.object({
+  conversation: z
+    .object({ id: z.string(), state: conversationStateSchema })
+    .nullable(),
+  messages: z.array(messageSchema),
+});
+
+const visitorErrors = {
+  VISITOR_UNAUTHORIZED: {
+    message: "This conversation expired. Reload to continue.",
+  },
+} as const;
+
 export const contract = {
   onboarding: {
     createWorkspace: oc
@@ -68,12 +316,239 @@ export const contract = {
           summary: "Get the signed-in owner's workspace",
           tags: ["Dashboard"],
         })
-        .errors({
-          ...ownerErrors,
-          NO_WORKSPACE: { message: "Create a workspace to continue." },
-        })
+        .errors(dashboardErrors)
         .output(workspaceSchema),
     },
+    settings: {
+      get: oc
+        .route({
+          method: "GET",
+          path: "/dashboard/settings",
+          summary: "Get the widget settings",
+          tags: ["Widget settings"],
+        })
+        .errors(dashboardErrors)
+        .output(widgetSettingsSchema),
+      update: oc
+        .route({
+          method: "PATCH",
+          path: "/dashboard/settings",
+          summary: "Update some widget settings",
+          description:
+            "A partial patch: only the fields sent change. Returns the saved settings.",
+          tags: ["Widget settings"],
+        })
+        .errors(dashboardErrors)
+        .input(updateWidgetSettingsInputSchema)
+        .output(widgetSettingsSchema),
+    },
+    domains: {
+      add: oc
+        .route({
+          method: "POST",
+          path: "/dashboard/domains",
+          summary: "Add an allowed domain",
+          description:
+            "Normalized to a hostname. localhost is always allowed and can't be added.",
+          tags: ["Widget settings"],
+        })
+        .errors({
+          ...dashboardErrors,
+          INVALID_DOMAIN: { message: "Enter a domain such as example.com." },
+          DOMAIN_EXISTS: { message: "That domain is already on the list." },
+          DOMAIN_LIMIT: {
+            message: `You can add up to ${WIDGET_LIMITS.allowedDomains} domains.`,
+          },
+        })
+        .input(domainInputSchema)
+        .output(widgetSettingsSchema),
+      remove: oc
+        .route({
+          method: "DELETE",
+          path: "/dashboard/domains",
+          summary: "Remove an allowed domain",
+          tags: ["Widget settings"],
+        })
+        .errors(dashboardErrors)
+        .input(domainInputSchema)
+        .output(widgetSettingsSchema),
+    },
+    conversations: {
+      list: oc
+        .route({
+          method: "GET",
+          path: "/dashboard/conversations",
+          summary: "List conversations",
+          description:
+            "Waiting first, then newest activity first. Each has its latest message.",
+          tags: ["Inbox"],
+        })
+        .errors(dashboardErrors)
+        .output(z.array(conversationSummarySchema)),
+      get: oc
+        .route({
+          method: "GET",
+          path: "/dashboard/conversations/{id}",
+          summary: "Get a conversation with its full history",
+          tags: ["Inbox"],
+        })
+        .errors(conversationErrors)
+        .input(conversationIdInputSchema)
+        .output(conversationDetailSchema),
+      reply: oc
+        .route({
+          method: "POST",
+          path: "/dashboard/conversations/{id}/reply",
+          summary: "Reply as the owner",
+          description:
+            "In Agent or Waiting this is a Takeover: the conversation moves to Human first.",
+          tags: ["Inbox"],
+        })
+        .errors(conversationErrors)
+        .input(conversationIdInputSchema.extend({ body: messageBodySchema }))
+        .output(conversationDetailSchema),
+      takeOver: oc
+        .route({
+          method: "POST",
+          path: "/dashboard/conversations/{id}/take-over",
+          summary: "Take over (Agent or Waiting → Human)",
+          tags: ["Inbox"],
+        })
+        .errors(conversationErrors)
+        .input(conversationIdInputSchema)
+        .output(conversationDetailSchema),
+      close: oc
+        .route({
+          method: "POST",
+          path: "/dashboard/conversations/{id}/close",
+          summary: "Close a conversation",
+          tags: ["Inbox"],
+        })
+        .errors(conversationErrors)
+        .input(conversationIdInputSchema)
+        .output(conversationDetailSchema),
+      markRead: oc
+        .route({
+          method: "POST",
+          path: "/dashboard/conversations/{id}/read",
+          summary: "Mark a conversation as read",
+          tags: ["Inbox"],
+        })
+        .errors(conversationErrors)
+        .input(conversationIdInputSchema)
+        .output(z.object({ ok: z.literal(true) })),
+    },
+    avatar: {
+      presign: oc
+        .route({
+          method: "POST",
+          path: "/dashboard/avatar/presign",
+          summary: "Get a presigned upload URL for a new agent avatar",
+          tags: ["Widget settings"],
+        })
+        .errors({
+          ...dashboardErrors,
+          STORAGE_UNAVAILABLE: {
+            message: "Uploads aren't available right now.",
+          },
+        })
+        .input(avatarPresignInputSchema)
+        .output(avatarPresignOutputSchema),
+      confirm: oc
+        .route({
+          method: "POST",
+          path: "/dashboard/avatar/confirm",
+          summary: "Check an uploaded avatar and make it the agent's avatar",
+          tags: ["Widget settings"],
+        })
+        .errors({
+          ...dashboardErrors,
+          INVALID_AVATAR: {
+            message: "Use a PNG, JPEG or WebP image up to 2 MB.",
+          },
+          STORAGE_UNAVAILABLE: {
+            message: "Uploads aren't available right now.",
+          },
+        })
+        .input(avatarConfirmInputSchema)
+        .output(widgetSettingsSchema),
+      remove: oc
+        .route({
+          method: "DELETE",
+          path: "/dashboard/avatar",
+          summary: "Remove the agent avatar (back to the generated one)",
+          tags: ["Widget settings"],
+        })
+        .errors(dashboardErrors)
+        .output(widgetSettingsSchema),
+    },
+  },
+  widget: {
+    config: oc
+      .route({
+        method: "GET",
+        path: "/widget/config",
+        summary: "Public widget configuration for a widget key",
+        tags: ["Widget"],
+      })
+      .errors({ WIDGET_NOT_FOUND: { message: "This widget doesn't exist." } })
+      .input(z.object({ widgetKey: widgetKeySchema }))
+      .output(publicWidgetConfigSchema),
+    session: oc
+      .route({
+        method: "POST",
+        path: "/widget/session",
+        summary: "Exchange a visitor key for a visitor JWT",
+        description:
+          "Creates the visitor on first use. Refused when the embedding origin isn't an allowed domain (a product control, not authorization).",
+        tags: ["Widget"],
+      })
+      .errors({
+        WIDGET_NOT_FOUND: { message: "This widget doesn't exist." },
+        ORIGIN_NOT_ALLOWED: {
+          message: "The widget isn't enabled on this website.",
+        },
+      })
+      .input(widgetSessionInputSchema)
+      .output(widgetSessionOutputSchema),
+    conversation: oc
+      .route({
+        method: "GET",
+        path: "/widget/conversation",
+        summary: "The visitor's current conversation and its messages",
+        tags: ["Widget"],
+      })
+      .errors(visitorErrors)
+      .output(widgetConversationSchema),
+    sendMessage: oc
+      .route({
+        method: "POST",
+        path: "/widget/messages",
+        summary: "Send a message as the visitor",
+        description:
+          "Starts a conversation on the first message or after Closed, and then returns a reissued token carrying its ID.",
+        tags: ["Widget"],
+      })
+      .errors(visitorErrors)
+      .input(z.object({ body: messageBodySchema }))
+      .output(
+        widgetConversationSchema.extend({
+          /** Set when the token was reissued (a new conversation). */
+          session: visitorTokenSchema.nullable(),
+        }),
+      ),
+    requestHuman: oc
+      .route({
+        method: "POST",
+        path: "/widget/request-human",
+        summary: "Talk to a human (Agent → Waiting)",
+        tags: ["Widget"],
+      })
+      .errors({
+        ...visitorErrors,
+        INVALID_STATE: { message: "You're already waiting for a person." },
+      })
+      .output(widgetConversationSchema),
   },
 };
 
@@ -83,4 +558,14 @@ export type Contract = typeof contract;
 export const errorStatusMap = {
   EMAIL_NOT_VERIFIED: 403,
   NO_WORKSPACE: 404,
+  INVALID_DOMAIN: 400,
+  DOMAIN_EXISTS: 409,
+  DOMAIN_LIMIT: 409,
+  INVALID_AVATAR: 400,
+  STORAGE_UNAVAILABLE: 503,
+  CONVERSATION_NOT_FOUND: 404,
+  INVALID_STATE: 409,
+  WIDGET_NOT_FOUND: 404,
+  ORIGIN_NOT_ALLOWED: 403,
+  VISITOR_UNAUTHORIZED: 401,
 } as const;

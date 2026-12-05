@@ -16,14 +16,16 @@ import { ConversationView } from "@/components/inbox/conversation-view";
 import { useInboxLayout, useNow } from "@/components/inbox/hooks";
 import { InboxSkeleton } from "@/components/inbox/inbox-skeleton";
 import { AgentProvider, useAgent } from "@/components/inbox/agent-context";
-import {
-  createMockAgent,
-  type Conversation,
-} from "@/components/inbox/mock-data";
+import type {
+  AgentProfile,
+  Conversation,
+  OwnerProfile,
+} from "@/components/inbox/model";
 import {
   inTab,
   matchesSearch,
   sortConversations,
+  useConversationHistory,
   useInboxConversations,
   useSelectedConversationId,
   type InboxActions,
@@ -84,7 +86,7 @@ function emptyTabCopy(
     },
     waiting: {
       title: "Nobody is waiting",
-      description: `When ${agentName} hands a conversation to you, it shows up here.`,
+      description: `Conversations that need you show up here: new ones while ${agentName} is off, and ones ${agentName} hands to you.`,
     },
     closed: {
       title: "No closed conversations",
@@ -461,34 +463,51 @@ function PhoneInbox({ model }: { model: InboxModel }) {
 }
 
 /**
- * The owner's inbox (frontend only, mock data). Built on shadcn's former
- * "Mail" example: the frame and panes come from `mail.tsx`, the rows from
- * `mail-list.tsx`, the thread from `mail-display.tsx`.
+ * The owner's inbox. Built on shadcn's former "Mail" example: the frame and
+ * panes come from `mail.tsx`, the rows from `mail-list.tsx`, the thread from
+ * `mail-display.tsx`. Conversations come from `dashboard.conversations.*`.
  */
-export function Inbox() {
-  const { data: workspace } = useSuspenseQuery(
-    orpc.dashboard.workspace.get.queryOptions(),
+export function Inbox({ owner }: { owner: OwnerProfile }) {
+  const { data: settings } = useSuspenseQuery(
+    orpc.dashboard.settings.get.queryOptions(),
   );
-  const agent = useMemo(() => createMockAgent(workspace), [workspace]);
+  const agent = useMemo<AgentProfile>(
+    () => ({
+      name: settings.agentName,
+      avatarUrl: settings.avatarUrl,
+      // The widget key seeds the generated avatar everywhere (the public
+      // embed has no workspace ID), so the inbox, Home and the widget match.
+      avatarSeed: settings.widgetKey,
+      // Off until knowledge sources can be Ready (milestone 3).
+      on: false,
+    }),
+    [settings.agentName, settings.avatarUrl, settings.widgetKey],
+  );
   const [measureRef, layout] = useInboxLayout();
   const now = useNow();
-  const { conversations, ...actions } = useInboxConversations();
+  const { conversations, actions } = useInboxConversations();
   const [selectedId, select] = useSelectedConversationId();
   const [tab, setTab] = useState<InboxTab>("open");
   const [query, setQuery] = useState("");
 
+  // Beside the list, the first conversation opens by default; phones show the list.
+  const fromUrl = conversations.find((c) => c.id === selectedId) ?? null;
   const sorted = sortConversations(conversations);
+  const firstInTab =
+    sorted.find((c) => inTab(c, tab) && matchesSearch(c, query)) ?? null;
+  const summary = fromUrl ?? (layout && layout !== "phone" ? firstInTab : null);
+  const history = useConversationHistory(summary?.id ?? null);
+  // The loaded history is the fresher copy; the list entry stands in meanwhile.
+  const selected = summary && (history ?? summary);
+
   const lists = Object.fromEntries(
     TABS.map(({ value }) => [
       value,
-      sorted.filter((c) => inTab(c, value) && matchesSearch(c, query)),
+      sorted
+        .map((c) => (c.id === selected?.id ? selected : c))
+        .filter((c) => inTab(c, value) && matchesSearch(c, query)),
     ]),
   ) as Record<InboxTab, Conversation[]>;
-
-  // Beside the list, the first conversation opens by default; phones show the list.
-  const fromUrl = conversations.find((c) => c.id === selectedId) ?? null;
-  const selected =
-    fromUrl ?? (layout && layout !== "phone" ? (lists[tab][0] ?? null) : null);
 
   const pin = (id: string) => {
     if (!fromUrl) select(id, { replace: true });
@@ -525,9 +544,8 @@ export function Inbox() {
       // Acting on the default (first) conversation pins it in the URL, so it
       // stays open when the action re-sorts the list.
       takeOver: (id) => (pin(id), actions.takeOver(id)),
-      handBack: (id) => (pin(id), actions.handBack(id)),
       close: (id) => (pin(id), actions.close(id)),
-      sendReply: (id, reply) => (pin(id), actions.sendReply(id, reply)),
+      sendReply: (id, body) => (pin(id), actions.sendReply(id, body)),
     },
   };
 
@@ -538,7 +556,7 @@ export function Inbox() {
   else content = <PhoneInbox model={model} />;
 
   return (
-    <AgentProvider agent={agent}>
+    <AgentProvider agent={agent} owner={owner}>
       <div ref={measureRef} className="flex h-full min-h-0 flex-col">
         {/* The panes are cards on the tinted page, like Home's sections. */}
         <div

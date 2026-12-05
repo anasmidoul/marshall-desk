@@ -27,8 +27,15 @@ const MODELS: Record<string, ScopedModel> = {
     scope: (workspaceId) => ({ id: workspaceId }),
     // New workspaces come only from createWorkspaceForOwner (onboarding).
     workspaceColumn: null,
-    immutable: ["id"],
-    relations: ["members"],
+    // The widget key is public but stable: snippets on customers' sites use it.
+    immutable: ["id", "widgetKey"],
+    relations: [
+      "members",
+      "allowedDomains",
+      "visitors",
+      "conversations",
+      "messages",
+    ],
   },
   WorkspaceMember: {
     scope: (workspaceId) => ({ workspaceId }),
@@ -39,6 +46,41 @@ const MODELS: Record<string, ScopedModel> = {
     workspaceColumn: null,
     immutable: ["id", "workspaceId", "userId"],
     relations: ["workspace"],
+  },
+  AllowedDomain: {
+    scope: (workspaceId) => ({ workspaceId }),
+    workspaceColumn: "workspaceId",
+    immutable: ["id", "workspaceId"],
+    relations: ["workspace"],
+  },
+  Visitor: {
+    scope: (workspaceId) => ({ workspaceId }),
+    workspaceColumn: "workspaceId",
+    // The key hash is the visitor's identity; it never changes.
+    immutable: ["id", "workspaceId", "keyHash"],
+    relations: ["workspace", "conversations"],
+  },
+  Conversation: {
+    scope: (workspaceId) => ({ workspaceId }),
+    workspaceColumn: "workspaceId",
+    // The composite foreign key (workspace_id, visitor_id) also keeps a
+    // conversation's visitor inside its workspace at the database level.
+    immutable: ["id", "workspaceId", "visitorId"],
+    relations: ["workspace", "visitor", "messages"],
+  },
+  Message: {
+    scope: (workspaceId) => ({ workspaceId }),
+    workspaceColumn: "workspaceId",
+    // Messages are history: nothing about who sent what, where, may change.
+    immutable: [
+      "id",
+      "workspaceId",
+      "conversationId",
+      "sender",
+      "authorUserId",
+      "createdAt",
+    ],
+    relations: ["workspace", "conversation"],
   },
 };
 
@@ -238,7 +280,25 @@ export type WorkspaceDb = Readonly<{
   workspaceMember: Readonly<
     Pick<ExtendedClient["workspaceMember"], ScopedOperation>
   >;
+  allowedDomain: Readonly<
+    Pick<ExtendedClient["allowedDomain"], ScopedOperation>
+  >;
+  visitor: Readonly<Pick<ExtendedClient["visitor"], ScopedOperation>>;
+  conversation: Readonly<Pick<ExtendedClient["conversation"], ScopedOperation>>;
+  message: Readonly<Pick<ExtendedClient["message"], ScopedOperation>>;
+  /**
+   * Runs `fn` in one interactive transaction. `tx` is scoped exactly like
+   * this client (same workspace, same operations); nested transactions are
+   * not available inside it.
+   */
+  transaction: <T>(
+    fn: (tx: WorkspaceTx) => Promise<T>,
+    options?: { isolationLevel?: "Serializable" },
+  ) => Promise<T>;
 }>;
+
+/** The scoped client inside a transaction: the same delegates, no `transaction`. */
+export type WorkspaceTx = Omit<WorkspaceDb, "transaction">;
 
 /**
  * Returns a client limited to `workspaceId`. Call it only with a workspace ID
@@ -251,7 +311,37 @@ export function createWorkspaceDb(workspaceId: string): WorkspaceDb {
   }
   const scoped = extendForWorkspace(getRuntimeClient(), workspaceId);
   return Object.freeze({
-    workspace: exposeOperations(scoped.workspace),
-    workspaceMember: exposeOperations(scoped.workspaceMember),
+    ...delegatesOf(scoped),
+    transaction: <T>(
+      fn: (tx: WorkspaceTx) => Promise<T>,
+      options?: { isolationLevel?: "Serializable" },
+    ) =>
+      // The transaction client of an extended client carries the same query
+      // extension, so every query inside is scoped too.
+      scoped.$transaction(
+        (tx) => fn(Object.freeze(delegatesOf(tx))),
+        options,
+      ),
   });
+}
+
+type DelegateSource = Pick<
+  ExtendedClient,
+  | "workspace"
+  | "workspaceMember"
+  | "allowedDomain"
+  | "visitor"
+  | "conversation"
+  | "message"
+>;
+
+function delegatesOf(source: DelegateSource): WorkspaceTx {
+  return {
+    workspace: exposeOperations(source.workspace),
+    workspaceMember: exposeOperations(source.workspaceMember),
+    allowedDomain: exposeOperations(source.allowedDomain),
+    visitor: exposeOperations(source.visitor),
+    conversation: exposeOperations(source.conversation),
+    message: exposeOperations(source.message),
+  };
 }

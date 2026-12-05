@@ -10,3 +10,4 @@ coverage
 *.tsbuildinfo
 .DS_Store
 packages/db/generated
+.dev.vars*

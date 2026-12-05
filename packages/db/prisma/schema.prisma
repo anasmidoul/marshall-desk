@@ -20,15 +20,49 @@ enum WorkspaceRole {
   @@map("workspace_role")
 }
 
-model Workspace {
-  id        String   @id @default(uuid(7)) @db.Uuid
-  name      String
-  /// Public, random identifier used by the embed URL. Not a secret, not an authorization token.
-  widgetKey String   @unique @map("widget_key")
-  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+/// The eight widget color presets (PRD "Widget customization").
+enum WidgetColor {
+  blue
+  indigo
+  violet
+  pink
+  red
+  orange
+  green
+  slate
 
-  members WorkspaceMember[]
+  @@map("widget_color")
+}
+
+enum WidgetPosition {
+  bottom_left  @map("bottom-left")
+  bottom_right @map("bottom-right")
+
+  @@map("widget_position")
+}
+
+model Workspace {
+  id             String         @id @default(uuid(7)) @db.Uuid
+  name           String
+  /// Public, random identifier used by the embed URL. Not a secret, not an authorization token.
+  widgetKey      String         @unique @map("widget_key")
+  /// Widget settings (autosaved from the dashboard). Limits live in packages/contract.
+  agentName      String         @map("agent_name")
+  greeting       String
+  widgetColor    WidgetColor    @default(blue) @map("widget_color")
+  widgetPosition WidgetPosition @default(bottom_right) @map("widget_position")
+  /// The owner's switch. The agent is on only when this is true and a knowledge source is Ready.
+  agentEnabled   Boolean        @default(true) @map("agent_enabled")
+  /// Object key in the public `user-profile-images` bucket; the URL is derived on the server.
+  agentAvatarKey String?        @map("agent_avatar_key")
+  createdAt      DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  members        WorkspaceMember[]
+  allowedDomains AllowedDomain[]
+  visitors       Visitor[]
+  conversations  Conversation[]
+  messages       Message[]
 
   @@map("workspaces")
 }
@@ -48,4 +82,117 @@ model WorkspaceMember {
   @@unique([userId])
   @@unique([workspaceId, userId])
   @@map("workspace_members")
+}
+
+/// A hostname on which the workspace's widget may load (`localhost` is always allowed and never stored).
+model AllowedDomain {
+  id          String   @id @default(uuid(7)) @db.Uuid
+  workspaceId String   @map("workspace_id") @db.Uuid
+  /// Normalized hostname only: lowercase, no scheme, port or path.
+  hostname    String
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@unique([workspaceId, hostname])
+  @@map("allowed_domains")
+}
+
+enum ConversationState {
+  agent
+  waiting
+  human
+  closed
+
+  @@map("conversation_state")
+}
+
+enum MessageSender {
+  visitor
+  agent
+  owner
+  system
+
+  @@map("message_sender")
+}
+
+/// What a system message records. Shown to the visitor and the owner as a centered line.
+enum SystemEvent {
+  waiting
+  takeover
+  closed
+
+  @@map("system_event")
+}
+
+/// An anonymous person chatting through the widget. Identified by the hash of the visitor key
+/// kept in the widget's local storage; never by IP (the raw IP is never stored).
+model Visitor {
+  id          String   @id @default(uuid(7)) @db.Uuid
+  workspaceId String   @map("workspace_id") @db.Uuid
+  /// SHA-256 (hex) of the visitor key. The key itself is never stored.
+  keyHash     String   @map("key_hash")
+  country     String?
+  city        String?
+  timezone    String?
+  language    String?
+  browser     String?
+  os          String?
+  pageUrl     String?  @map("page_url")
+  referrer    String?
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  lastSeenAt  DateTime @default(now()) @map("last_seen_at") @db.Timestamptz(3)
+
+  workspace     Workspace      @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  conversations Conversation[]
+
+  @@unique([workspaceId, keyHash])
+  /// Target of the composite foreign key from conversations (same-workspace guarantee).
+  @@unique([workspaceId, id])
+  @@map("visitors")
+}
+
+/// At most one open (non-closed) conversation per visitor: partial unique index
+/// `conversations_one_open_per_visitor` in a custom SQL migration.
+model Conversation {
+  id                   String            @id @default(uuid(7)) @db.Uuid
+  workspaceId          String            @map("workspace_id") @db.Uuid
+  visitorId            String            @map("visitor_id") @db.Uuid
+  state                ConversationState
+  createdAt            DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt            DateTime          @updatedAt @map("updated_at") @db.Timestamptz(3)
+  lastActivityAt       DateTime          @default(now()) @map("last_activity_at") @db.Timestamptz(3)
+  closedAt             DateTime?         @map("closed_at") @db.Timestamptz(3)
+  /// Unread dot in the inbox: a visitor message newer than the owner's last read.
+  lastVisitorMessageAt DateTime?         @map("last_visitor_message_at") @db.Timestamptz(3)
+  ownerReadAt          DateTime?         @map("owner_read_at") @db.Timestamptz(3)
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  visitor   Visitor   @relation(fields: [workspaceId, visitorId], references: [workspaceId, id], onDelete: Cascade)
+  messages  Message[]
+
+  @@unique([workspaceId, id])
+  @@index([workspaceId, state, lastActivityAt])
+  @@index([visitorId])
+  @@map("conversations")
+}
+
+model Message {
+  id             String        @id @default(uuid(7)) @db.Uuid
+  workspaceId    String        @map("workspace_id") @db.Uuid
+  conversationId String        @map("conversation_id") @db.Uuid
+  sender         MessageSender
+  body           String
+  /// Owner messages: Neon Auth user ID and first name at send time (shown to the visitor).
+  authorUserId   String?       @map("author_user_id")
+  authorName     String?       @map("author_name")
+  /// System messages only.
+  event          SystemEvent?
+  createdAt      DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  workspace    Workspace    @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  conversation Conversation @relation(fields: [workspaceId, conversationId], references: [workspaceId, id], onDelete: Cascade)
+
+  @@index([conversationId, createdAt])
+  @@map("messages")
 }

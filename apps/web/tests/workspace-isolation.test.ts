@@ -25,10 +25,19 @@ import { createPrismaClient } from "@marshal-desk/db/unscoped";
 import { createRouterClient, ORPCError } from "@orpc/server";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import type { InitialContext, Session } from "@/server/context";
+import type { AvatarStorage, InitialContext, Session } from "@/server/context";
 import { router } from "@/server/router";
 
 const runId = randomUUID().slice(0, 8);
+
+/** These groups never touch storage; any call is a test failure. */
+const unusedStorage: AvatarStorage = {
+  presignPut: () => Promise.reject(new Error("storage not expected")),
+  head: () => Promise.reject(new Error("storage not expected")),
+  readPrefix: () => Promise.reject(new Error("storage not expected")),
+  delete: () => Promise.reject(new Error("storage not expected")),
+  publicUrl: () => null,
+};
 const createdWorkspaceIds = new Set<string>();
 
 function userId(label: string) {
@@ -54,6 +63,7 @@ function clientFor(current: Session | null) {
       calls.push(options);
       return current;
     },
+    storage: unusedStorage,
   };
   return { client: createRouterClient(router, { context }), calls };
 }
@@ -317,7 +327,14 @@ describe("workspace isolation", () => {
       db.workspaceMember.updateMany({ data: { workspaceId: b.id } }),
     ).rejects.toThrow(WorkspaceScopeError);
     await expect(
-      db.workspace.create({ data: { name: "Second", widgetKey: runId } }),
+      db.workspace.create({
+        data: {
+          name: "Second",
+          widgetKey: runId,
+          agentName: "Agent",
+          greeting: "Hi",
+        },
+      }),
     ).rejects.toThrow(WorkspaceScopeError);
     await expect(
       db.workspace.update({
@@ -381,9 +398,25 @@ describe("scoped client surface", () => {
 
   it("exposes only the whitelisted operations, frozen", () => {
     const db = createWorkspaceDb(randomUUID());
-    expect(Object.keys(db).sort()).toEqual(["workspace", "workspaceMember"]);
+    expect(Object.keys(db).sort()).toEqual([
+      "allowedDomain",
+      "conversation",
+      "message",
+      "transaction",
+      "visitor",
+      "workspace",
+      "workspaceMember",
+    ]);
+    expect(typeof db.transaction).toBe("function");
     expect(Object.isFrozen(db)).toBe(true);
-    for (const delegate of [db.workspace, db.workspaceMember]) {
+    for (const delegate of [
+      db.workspace,
+      db.workspaceMember,
+      db.allowedDomain,
+      db.visitor,
+      db.conversation,
+      db.message,
+    ]) {
       expect(Object.keys(delegate).sort()).toEqual([...OPERATIONS].sort());
       expect(Object.isFrozen(delegate)).toBe(true);
       for (const key of [
@@ -403,7 +436,12 @@ describe("scoped client surface", () => {
 
   it("does not reach the raw client through any property", () => {
     const db = createWorkspaceDb(randomUUID());
-    const reachable = db as unknown as Record<string, Record<string, unknown>>;
+    const { transaction, ...delegates } = db;
+    expect(typeof transaction).toBe("function");
+    const reachable = delegates as unknown as Record<
+      string,
+      Record<string, unknown>
+    >;
     for (const delegate of Object.values(reachable)) {
       for (const value of Object.values(delegate)) {
         expect(typeof value).toBe("function");
