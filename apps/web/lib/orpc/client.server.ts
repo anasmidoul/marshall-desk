@@ -9,11 +9,12 @@ import { getServerSession } from "@/lib/auth/session";
 import type { InitialContext } from "@/server/context";
 import { envPublisher } from "@/server/realtime/publish";
 import { router } from "@/server/router";
-import { avatarStorage } from "@/server/storage";
+import { avatarStorage, knowledgeStorage } from "@/server/storage";
 
 const context: InitialContext = {
   getSession: getServerSession,
   storage: avatarStorage,
+  knowledgeStorage,
   publisher: envPublisher,
   defer: (task) => {
     // after() works in Server Components but throws outside a request scope;
