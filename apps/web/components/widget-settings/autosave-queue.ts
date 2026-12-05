@@ -169,3 +169,20 @@ export function createAutosaveQueue<TPatch extends object, TResult = unknown>(
     dispose: clearTimer,
   };
 }
+
+/**
+ * `current` with each field of `failed` put back to its server-confirmed
+ * value: what a cache that showed patches optimistically holds once they
+ * fail, so readers elsewhere see only saved values.
+ */
+export function revertFields<TConfirmed extends object, T extends TConfirmed>(
+  current: T,
+  confirmed: TConfirmed,
+  failed: Partial<TConfirmed>,
+): T {
+  const reverted: Partial<TConfirmed> = {};
+  for (const key of Object.keys(failed) as (keyof TConfirmed)[]) {
+    reverted[key] = confirmed[key];
+  }
+  return { ...current, ...reverted };
+}

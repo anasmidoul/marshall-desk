@@ -404,7 +404,6 @@ describe("avatar", () => {
         new RegExp(`^avatars/${workspace.id}/[0-9a-f-]{36}\\.${extension}$`),
       );
       expect(result.uploadUrl).toContain(result.key);
-      expect(result.headers).toEqual({ "Content-Type": contentType });
     }
   });
 
@@ -590,6 +589,42 @@ describe("avatar", () => {
   });
 });
 
+describe("S3 avatar storage", () => {
+  // Presigning is local: dummy credentials, no request leaves the process.
+  const storage = createS3AvatarStorage({
+    AWS_ENDPOINT_URL_S3: "https://s3.storage.example.test/",
+    AWS_REGION: "us-east-1",
+    AWS_ACCESS_KEY_ID: "test-access-key",
+    AWS_SECRET_ACCESS_KEY: "test-secret-key",
+  });
+
+  it("presigns a path-style PUT that signs the type and exact size", async () => {
+    const key = "avatars/workspace-id/avatar.png";
+    const { url, headers } = await storage.presignPut({
+      key,
+      contentType: "image/png",
+      size: 1234,
+    });
+    const parsed = new URL(url);
+    expect(parsed.origin).toBe("https://s3.storage.example.test");
+    expect(parsed.pathname).toBe(`/user-profile-images/${key}`);
+    expect(parsed.searchParams.get("X-Amz-Expires")).toBe("300");
+    expect(parsed.searchParams.get("X-Amz-SignedHeaders")?.split(";")).toEqual(
+      expect.arrayContaining(["content-length", "content-type"]),
+    );
+    expect(headers).toEqual({
+      "Content-Type": "image/png",
+      "Content-Length": "1234",
+    });
+  });
+
+  it("builds path-style public URLs", () => {
+    expect(storage.publicUrl("avatars/w/a b.png")).toBe(
+      "https://s3.storage.example.test/user-profile-images/avatars/w/a%20b.png",
+    );
+  });
+});
+
 describe("workspace isolation", () => {
   let a: { id: string; name: string };
   let b: { id: string; name: string };
@@ -617,6 +652,7 @@ describe("workspace isolation", () => {
   });
 
   it("settings: a smuggled workspaceId is ignored", async () => {
+    await as("a").dashboard.settings.update({ agentName: "Agent A" });
     const bBefore = await as("b").dashboard.settings.get();
     const read = await loose(as("a").dashboard.settings.get)({
       workspaceId: b.id,

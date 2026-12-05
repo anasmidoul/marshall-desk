@@ -25,6 +25,7 @@ import { client, orpc } from "@/lib/orpc/client";
 
 import { AgentSwitchSection } from "./agent-switch-section";
 import { AppearanceSection } from "./appearance-section";
+import { revertFields } from "./autosave-queue";
 import { DomainsSection } from "./domains-section";
 import { InstallSection } from "./install-section";
 import { KnowledgeSection } from "./knowledge-section";
@@ -57,9 +58,11 @@ function textError(schema: typeof agentNameSchema, value: string) {
  * The widget settings page (dashboard Home). Every setting saves itself:
  * appearance, agent and greeting autosave (text after a pause, choices at
  * once); allowed domains and the avatar save as their own requests. The
- * `settings.get` cache always holds what was last sent, so the dashboard
- * accent and other readers follow along. Knowledge sources and suggested
- * questions are still mock data.
+ * `settings.get` cache holds what was last sent, so the dashboard accent and
+ * other readers follow along; a save that fails goes back to the last
+ * confirmed value there, while the form keeps what the owner chose. Each
+ * response writes only the fields its request saved, so no response undoes
+ * another. Knowledge sources and suggested questions are still mock data.
  */
 export function WidgetSettings() {
   const queryClient = useQueryClient();
@@ -80,29 +83,48 @@ export function WidgetSettings() {
   // Mock: copying the snippet stands in for the widget's first load on a site.
   const [snippetCopied, setSnippetCopied] = useState(false);
 
+  // The autosaved fields as the server last confirmed them; a failed save
+  // puts these back in the cache.
+  const confirmed = useRef<Values>(pickValues(settings));
+
+  /**
+   * Merges fields into the cached settings. A `settings.get` still running
+   * started before this write and would land after it with older values, so
+   * it is cancelled first.
+   */
+  function patchCache(
+    patch: (current: WidgetSettingsData) => Partial<WidgetSettingsData>,
+  ) {
+    void queryClient.cancelQueries({ queryKey: settingsKey });
+    queryClient.setQueryData(settingsKey, (current) =>
+      current ? { ...current, ...patch(current) } : current,
+    );
+  }
+
   const autosave = useAutosave<UpdateWidgetSettingsInput, WidgetSettingsData>({
     debounceMs: 800,
     send: (patch) => client.dashboard.settings.update(patch),
     // Optimistic: the cache shows exactly what is being sent.
-    onSend: (patch) =>
-      queryClient.setQueryData(settingsKey, (current) =>
-        current ? { ...current, ...patch } : current,
+    onSend: (patch) => patchCache(() => patch),
+    // The saved fields, except those a newer patch (in flight or pending)
+    // is still changing, so no response undoes a newer edit.
+    onSuccess: (saved) => {
+      confirmed.current = pickValues(saved);
+      patchCache(() => ({
+        ...pickValues(saved),
+        ...autosave.outstanding(),
+      }));
+    },
+    // The failed fields (now pending again) go back to their saved values.
+    onError: () =>
+      patchCache((current) =>
+        revertFields(current, confirmed.current, autosave.outstanding()),
       ),
-    onSuccess: (saved) => applySaved(saved),
   });
 
-  /**
-   * Puts a server response in the cache, keeping fields still on their way
-   * (a newer patch in flight or pending), so no response undoes a newer edit.
-   */
-  function applySaved(saved: WidgetSettingsData) {
-    queryClient.setQueryData(settingsKey, {
-      ...saved,
-      ...autosave.outstanding(),
-    });
-  }
-
-  const avatar = useAvatarUpload(applySaved);
+  const avatar = useAvatarUpload(({ avatarUrl }) =>
+    patchCache(() => ({ avatarUrl })),
+  );
   const localAvatarUrl = useObjectUrl(
     avatar.state.status === "uploading" ? avatar.state.file : null,
   );
@@ -262,7 +284,9 @@ export function WidgetSettings() {
           <KnowledgeSection sources={sources} onSourcesChange={setSources} />
           <DomainsSection
             domains={settings.allowedDomains}
-            onSaved={applySaved}
+            onSaved={({ allowedDomains }) =>
+              patchCache(() => ({ allowedDomains }))
+            }
           />
           <InstallSection
             widgetKey={settings.widgetKey}

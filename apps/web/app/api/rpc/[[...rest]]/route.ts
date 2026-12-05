@@ -1,6 +1,7 @@
 import { handleRPC } from "@/server/handlers";
 
-// The agent pipeline runs in after() within this budget.
+// Headroom for work after the response (after()): realtime publishes and,
+// later, the agent pipeline.
 export const maxDuration = 60;
 
 export const HEAD = handleRPC;

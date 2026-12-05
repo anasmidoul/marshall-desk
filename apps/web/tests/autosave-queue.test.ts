@@ -1,6 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { createAutosaveQueue } from "@/components/widget-settings/autosave-queue";
+import {
+  createAutosaveQueue,
+  revertFields,
+} from "@/components/widget-settings/autosave-queue";
 
 type Patch = { agentName?: string; greeting?: string; color?: string };
 
@@ -163,5 +166,47 @@ describe("createAutosaveQueue", () => {
     await settle();
     expect(onSuccess).toHaveBeenCalledWith({ color: "red" });
     expect(onChange.mock.calls.length).toBeGreaterThanOrEqual(2);
+  });
+});
+
+describe("revertFields", () => {
+  it("puts only the failed fields back to their confirmed values", () => {
+    const current = {
+      agentName: "Unsaved",
+      greeting: "Hi",
+      color: "red",
+      allowedDomains: ["a.example"],
+    };
+    const confirmed = { agentName: "Saved", greeting: "Hello", color: "blue" };
+
+    expect(
+      revertFields(current, confirmed, { agentName: "Unsaved", color: "red" }),
+    ).toEqual({
+      agentName: "Saved",
+      greeting: "Hi",
+      color: "blue",
+      allowedDomains: ["a.example"],
+    });
+    expect(current.agentName).toBe("Unsaved");
+  });
+
+  it("reverts what a failed request handed back to pending", async () => {
+    vi.useFakeTimers();
+    const { send, calls } = controlledSend();
+    const queue = createAutosaveQueue<Patch, Patch>({ send });
+    const confirmed = { agentName: "Saved", greeting: "Hello", color: "blue" };
+    // The cache shows what was sent, as the page's onSend writes it.
+    let cache = { ...confirmed, color: "red" };
+
+    queue.queue({ color: "red" }, { immediate: true });
+    queue.queue({ greeting: "Hey" });
+    calls[0]!.reject(new Error("offline"));
+    await settle();
+    expect(queue.getState().status).toBe("error");
+    // The buffered greeting was never sent, so the cache never showed it.
+    expect(queue.outstanding()).toEqual({ color: "red" });
+    cache = revertFields(cache, confirmed, queue.outstanding());
+    expect(cache).toEqual(confirmed);
+    vi.useRealTimers();
   });
 });

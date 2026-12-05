@@ -95,6 +95,21 @@ export function AppearanceSection({
     avatarUpload.status === "rejected" || avatarUpload.status === "failed"
       ? avatarUpload.message
       : null;
+  // A failed removal offers Retry instead; otherwise a saved image can always
+  // be removed, even next to an upload error.
+  const canRemoveAvatar =
+    hasSavedAvatar &&
+    !(avatarUpload.status === "failed" && avatarUpload.file === null);
+  const removeAvatar = (
+    <Button
+      variant="link"
+      size="inline"
+      disabled={avatarBusy}
+      onClick={onAvatarRemove}
+    >
+      Remove your image
+    </Button>
+  );
 
   return (
     <SettingsSection
@@ -171,37 +186,33 @@ export function AppearanceSection({
               />
             </div>
             {avatarError ? (
-              <FieldError id={`${avatarId}-message`}>
-                {avatarError}
-                {avatarUpload.status === "failed" && (
-                  <>
-                    {" "}
-                    <Button
-                      variant="link"
-                      size="inline"
-                      onClick={onAvatarRetry}
-                    >
-                      Retry
-                    </Button>
-                  </>
+              <>
+                <FieldError id={`${avatarId}-message`}>
+                  {avatarError}
+                  {avatarUpload.status === "failed" && (
+                    <>
+                      {" "}
+                      <Button
+                        variant="link"
+                        size="inline"
+                        onClick={onAvatarRetry}
+                      >
+                        Retry
+                      </Button>
+                    </>
+                  )}
+                </FieldError>
+                {canRemoveAvatar && (
+                  <FieldDescription>{removeAvatar}</FieldDescription>
                 )}
-              </FieldError>
+              </>
             ) : (
               <FieldDescription id={`${avatarId}-message`} aria-live="polite">
-                {avatarUpload.status === "uploading" ? (
-                  "Uploading your image…"
-                ) : hasSavedAvatar ? (
-                  <Button
-                    variant="link"
-                    size="inline"
-                    disabled={avatarBusy}
-                    onClick={onAvatarRemove}
-                  >
-                    Remove your image
-                  </Button>
-                ) : (
-                  "Until you add one, your agent gets a generated avatar."
-                )}
+                {avatarUpload.status === "uploading"
+                  ? "Uploading your image…"
+                  : canRemoveAvatar
+                    ? removeAvatar
+                    : "Until you add one, your agent gets a generated avatar."}
               </FieldDescription>
             )}
           </div>
