@@ -336,7 +336,7 @@ neon.ts             Neon services: auth, AI Gateway, buckets, functions, trigger
 
 - **Owner**: a Neon Auth session. Prisma models reference the owner by Neon Auth user ID (a string); Neon's `neon_auth` schema is not modelled in Prisma. PartyKit verifies the owner's Neon Auth JWT against Neon's JWKS.
 - **Visitor key**: an opaque random secret kept in the widget's local storage and stored in Postgres only as a hash. It is the visitor's long-term identity.
-- **Visitor JWT**: minted by Next.js in exchange for the visitor key, after an `Origin` check against the allowed domains. HS256, verified by Next.js and PartyKit with a shared secret. Claims:
+- **Visitor JWT**: minted by Next.js in exchange for the visitor key, after an origin check against the allowed domains. The widget's iframe calls the API from our own origin, so the browser's `Origin` header can't say where the widget is embedded; instead the embed page sends `Content-Security-Policy: frame-ancestors` built from the allowed domains (so browsers refuse to frame it elsewhere), and the token exchange checks the host-page origin reported by the loader and the `Referer` origin of the embed page request. Real domains must use https; `localhost` is allowed on any port. HS256, verified by Next.js and PartyKit with a shared secret. Claims:
   - `exp`: 15 minutes, refreshed silently
   - `aud`: `marshaldesk-widget`
   - `sub`: visitor ID; `wid`: workspace ID

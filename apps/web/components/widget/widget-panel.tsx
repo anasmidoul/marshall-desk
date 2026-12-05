@@ -6,6 +6,7 @@ import {
   SendHorizontalIcon,
   UserRoundIcon,
 } from "lucide-react";
+import type { ReactNode } from "react";
 
 import { Badge } from "@/components/ui/badge";
 import { Bubble, BubbleContent } from "@/components/ui/bubble";
@@ -40,9 +41,10 @@ export type WidgetPanelProps = {
 };
 
 /**
- * The open widget: header, greeting, suggested questions, "Talk to a human"
- * and the composer. Presentational only; the embed iframe wires the actions.
- * Must sit inside an element with `data-widget-color`.
+ * The open widget as the dashboard preview shows it: header, greeting,
+ * suggested questions, "Talk to a human" and an inert composer. The embed
+ * iframe composes the same parts (WidgetFrame, WidgetAgentMessage, …) around
+ * a real conversation. Must sit inside an element with `data-widget-color`.
  */
 export function WidgetPanel({
   agentName,
@@ -57,8 +59,79 @@ export function WidgetPanel({
   onClose,
   className,
 }: WidgetPanelProps) {
-  const questions = agentOn && !exchange ? suggestedQuestions.slice(0, 4) : [];
-  const title = agentOn ? agentName : workspaceName;
+  const questions = agentOn && !exchange ? suggestedQuestions : [];
+  const identity = { agentName, workspaceName, agentOn, avatarUrl, avatarSeed };
+
+  return (
+    <WidgetFrame {...identity} onClose={onClose} className={className}>
+      <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-4">
+        {agentOn && <WidgetKnowledgeNote />}
+
+        <WidgetAgentMessage {...identity}>
+          <WidgetPlainText>{greeting}</WidgetPlainText>
+        </WidgetAgentMessage>
+
+        {exchange && (
+          <>
+            <WidgetVisitorMessage>{exchange.question}</WidgetVisitorMessage>
+            {agentOn && (
+              <WidgetAgentMessage {...identity}>
+                <WidgetPlainText>{exchange.answer}</WidgetPlainText>
+              </WidgetAgentMessage>
+            )}
+          </>
+        )}
+
+        <WidgetSuggestedQuestions questions={questions} inert={preview} />
+      </div>
+
+      <div className="flex shrink-0 flex-col gap-2 border-t p-3">
+        {agentOn && <WidgetTalkToHuman inert={preview} />}
+        <div className="flex items-center gap-2 rounded-full border bg-background py-1 pr-1 pl-4">
+          <span className="flex-1 truncate text-muted-foreground">
+            Write a message…
+          </span>
+          <Button
+            variant="widget"
+            size="icon"
+            tabIndex={preview ? -1 : undefined}
+            aria-disabled={preview || undefined}
+            aria-label="Send"
+          >
+            <SendHorizontalIcon />
+          </Button>
+        </div>
+      </div>
+    </WidgetFrame>
+  );
+}
+
+/** Who the visitor is talking to: the agent while it's on, the workspace otherwise. */
+export type WidgetIdentity = {
+  agentName: string;
+  workspaceName: string;
+  agentOn: boolean;
+  avatarUrl?: string | null;
+  avatarSeed: string;
+};
+
+function identityTitle({ agentOn, agentName, workspaceName }: WidgetIdentity) {
+  return agentOn ? agentName : workspaceName;
+}
+
+/** The panel's shell: rounded card and the colored header with the close button. */
+export function WidgetFrame({
+  onClose,
+  className,
+  children,
+  ...identity
+}: WidgetIdentity & {
+  onClose?: () => void;
+  className?: string;
+  children: ReactNode;
+}) {
+  const { agentOn, avatarUrl, avatarSeed } = identity;
+  const title = identityTitle(identity);
 
   return (
     <section
@@ -81,7 +154,7 @@ export function WidgetPanel({
           </span>
         )}
         <div className="flex min-w-0 flex-1 flex-col">
-          <p className="truncate font-display text-lg leading-6">{title}</p>
+          <h2 className="truncate font-display text-lg leading-6">{title}</h2>
           <p className="flex items-center gap-1.5 text-xs text-widget-foreground/85">
             {agentOn && (
               <span
@@ -103,130 +176,154 @@ export function WidgetPanel({
           <ChevronDownIcon />
         </Button>
       </header>
-
-      <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-4">
-        {agentOn && (
-          <Badge variant="widget-note">
-            <BookOpenIcon aria-hidden />
-            Answers only from our knowledge base
-          </Badge>
-        )}
-
-        <AgentReply
-          name={title}
-          agentOn={agentOn}
-          avatarUrl={avatarUrl}
-          avatarSeed={avatarSeed}
-        >
-          {greeting}
-        </AgentReply>
-
-        {exchange && (
-          <>
-            <Bubble variant="widget" align="end">
-              <BubbleContent>{exchange.question}</BubbleContent>
-            </Bubble>
-            {agentOn && (
-              <AgentReply
-                name={title}
-                agentOn
-                avatarUrl={avatarUrl}
-                avatarSeed={avatarSeed}
-              >
-                {exchange.answer}
-              </AgentReply>
-            )}
-          </>
-        )}
-
-        {questions.length > 0 && (
-          <ul
-            aria-label="Suggested questions"
-            className="flex flex-col items-end gap-2"
-          >
-            {questions.map((question) => (
-              <li key={question} className="max-w-[85%]">
-                <Button
-                  variant="widget-suggestion"
-                  size="chip"
-                  tabIndex={preview ? -1 : undefined}
-                  aria-disabled={preview || undefined}
-                >
-                  {question}
-                </Button>
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
-
-      <div className="flex shrink-0 flex-col gap-2 border-t p-3">
-        {agentOn && (
-          <Button
-            variant="widget-quiet"
-            size="sm"
-            tabIndex={preview ? -1 : undefined}
-            aria-disabled={preview || undefined}
-            className="self-center"
-          >
-            <UserRoundIcon data-icon="inline-start" />
-            Talk to a human
-          </Button>
-        )}
-        <div className="flex items-center gap-2 rounded-full border bg-background py-1 pr-1 pl-4">
-          <span className="flex-1 truncate text-muted-foreground">
-            Write a message…
-          </span>
-          <Button
-            variant="widget"
-            size="icon"
-            tabIndex={preview ? -1 : undefined}
-            aria-disabled={preview || undefined}
-            aria-label="Send"
-          >
-            <SendHorizontalIcon />
-          </Button>
-        </div>
-      </div>
+      {children}
     </section>
   );
 }
 
-/** A message on the agent's side: name above, avatar beside. */
-function AgentReply({
-  name,
-  agentOn,
-  avatarUrl,
-  avatarSeed,
-  children,
-}: {
-  name: string;
-  agentOn: boolean;
-  avatarUrl?: string | null;
-  avatarSeed: string;
-  children: string;
-}) {
+/** The centered note shown while the agent is on. */
+export function WidgetKnowledgeNote() {
   return (
-    <Message>
-      <MessageAvatar>
-        {agentOn ? (
+    <Badge variant="widget-note">
+      <BookOpenIcon aria-hidden />
+      Answers only from our knowledge base
+    </Badge>
+  );
+}
+
+/** Plain text with its line breaks kept (the greeting, visitor messages). */
+export function WidgetPlainText({ children }: { children: string }) {
+  return <span className="whitespace-pre-wrap">{children}</span>;
+}
+
+/** A message from the agent (or, with the agent off, the workspace): name above, avatar beside. */
+export function WidgetAgentMessage({
+  children,
+  ...identity
+}: WidgetIdentity & { children: ReactNode }) {
+  const { agentOn, avatarUrl, avatarSeed } = identity;
+  return (
+    <WidgetReply
+      name={identityTitle(identity)}
+      avatar={
+        agentOn ? (
           <WidgetAvatar avatarUrl={avatarUrl} seed={avatarSeed} />
         ) : (
           <span className="flex size-8 items-center justify-center">
             <UserRoundIcon className="size-3.5" aria-hidden />
           </span>
-        )}
-      </MessageAvatar>
-      <MessageContent className="gap-1">
+        )
+      }
+    >
+      {children}
+    </WidgetReply>
+  );
+}
+
+/** A message on the business's side of the conversation. */
+export function WidgetReply({
+  name,
+  avatar,
+  children,
+}: {
+  name: string;
+  avatar: ReactNode;
+  children: ReactNode;
+}) {
+  return (
+    <Message>
+      <MessageAvatar>{avatar}</MessageAvatar>
+      <MessageContent className="min-w-0 gap-1">
         <MessageHeader className="px-1">
           <span className="truncate">{name}</span>
         </MessageHeader>
         <Bubble variant="widget-reply">
-          <BubbleContent className="whitespace-pre-wrap">
-            {children}
-          </BubbleContent>
+          <BubbleContent>{children}</BubbleContent>
         </Bubble>
       </MessageContent>
     </Message>
+  );
+}
+
+/** The visitor's own message, in the widget color on the right. */
+export function WidgetVisitorMessage({
+  pending = false,
+  children,
+}: {
+  /** Sending: shown dimmed until the server has it. */
+  pending?: boolean;
+  children: string;
+}) {
+  return (
+    <Bubble
+      variant="widget"
+      align="end"
+      className={cn(pending && "opacity-60")}
+    >
+      <BubbleContent>
+        <WidgetPlainText>{children}</WidgetPlainText>
+      </BubbleContent>
+    </Bubble>
+  );
+}
+
+/** Suggested questions as chips; nothing when the list is empty. */
+export function WidgetSuggestedQuestions({
+  questions,
+  onSelect,
+  inert = false,
+}: {
+  questions: string[];
+  onSelect?: (question: string) => void;
+  /** The dashboard preview: shown but not focusable. */
+  inert?: boolean;
+}) {
+  const shown = questions.slice(0, 4);
+  if (shown.length === 0) return null;
+  return (
+    <ul
+      aria-label="Suggested questions"
+      className="flex flex-col items-end gap-2"
+    >
+      {shown.map((question) => (
+        <li key={question} className="max-w-[85%]">
+          <Button
+            variant="widget-suggestion"
+            size="chip"
+            tabIndex={inert ? -1 : undefined}
+            aria-disabled={inert || undefined}
+            onClick={inert ? undefined : () => onSelect?.(question)}
+          >
+            {question}
+          </Button>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** "Talk to a human": shown only while the agent is on. */
+export function WidgetTalkToHuman({
+  onClick,
+  disabled = false,
+  inert = false,
+}: {
+  onClick?: () => void;
+  disabled?: boolean;
+  inert?: boolean;
+}) {
+  return (
+    <Button
+      variant="widget-quiet"
+      size="sm"
+      tabIndex={inert ? -1 : undefined}
+      aria-disabled={inert || undefined}
+      disabled={disabled}
+      onClick={inert ? undefined : onClick}
+      className="self-center"
+    >
+      <UserRoundIcon data-icon="inline-start" />
+      Talk to a human
+    </Button>
   );
 }
