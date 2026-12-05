@@ -18,9 +18,13 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { AvatarStorage, InitialContext, Session } from "@/server/context";
 import { disabledPublisher } from "@/server/realtime/publish";
 import { router } from "@/server/router";
+import { createS3KnowledgeStorage } from "@/server/storage";
 import { createWidgetRouter } from "@/server/widget/router";
 import { hashVisitorKey } from "@/server/widget/session";
 import { mintVisitorToken } from "@/server/widget/tokens";
+
+/** Knowledge storage is not used here; any bucket call fails as unconfigured. */
+const unconfiguredKnowledgeStorage = createS3KnowledgeStorage({});
 
 const runId = randomUUID().slice(0, 8);
 const createdWorkspaceIds = new Set<string>();
@@ -59,6 +63,7 @@ function ownerClient(label: string) {
     context: {
       getSession: async () => current,
       storage,
+      knowledgeStorage: unconfiguredKnowledgeStorage,
       publisher: disabledPublisher,
       defer: () => {},
     },
@@ -79,6 +84,7 @@ function widgetContext(
   return {
     getSession: () => Promise.reject(new Error("owner session not expected")),
     storage,
+    knowledgeStorage: unconfiguredKnowledgeStorage,
     publisher: disabledPublisher,
     defer: () => {},
     request: new Request("http://localhost:3000/api/rpc", { headers }),

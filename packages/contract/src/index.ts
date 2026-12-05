@@ -171,6 +171,118 @@ const dashboardErrors = {
 } as const;
 
 // ---------------------------------------------------------------------------
+// Knowledge base (dashboard Home). Sources live in the private `uploads` bucket.
+
+export const KNOWLEDGE_LIMITS = {
+  fileBytes: 10 * 1024 * 1024,
+  fileName: 255,
+  textTitle: 120,
+  textChars: 50_000,
+} as const;
+
+/** Accepted file extensions and the content type each is stored with. */
+export const KNOWLEDGE_FILE_TYPES = {
+  pdf: "application/pdf",
+  md: "text/markdown",
+  markdown: "text/markdown",
+  txt: "text/plain",
+} as const;
+export type KnowledgeFileExtension = keyof typeof KNOWLEDGE_FILE_TYPES;
+
+/** The lowercase extension of an accepted file name, or null. */
+export function knowledgeFileExtension(
+  fileName: string,
+): KnowledgeFileExtension | null {
+  const dot = fileName.lastIndexOf(".");
+  if (dot <= 0) return null;
+  const extension = fileName.slice(dot + 1).toLowerCase();
+  return Object.hasOwn(KNOWLEDGE_FILE_TYPES, extension)
+    ? (extension as KnowledgeFileExtension)
+    : null;
+}
+
+export const KNOWLEDGE_SOURCE_STATUSES = [
+  "processing",
+  "ready",
+  "failed",
+] as const;
+
+export const knowledgeSourceSchema = z.object({
+  id: z.string(),
+  type: z.enum(["file", "text"]),
+  /** File name for files; the owner's title for text sources. */
+  title: z.string(),
+  /** Bytes for files, characters for text sources. */
+  size: z.number().int(),
+  status: z.enum(KNOWLEDGE_SOURCE_STATUSES),
+  failureReason: z.string().nullable(),
+  createdAt: z.iso.datetime(),
+  updatedAt: z.iso.datetime(),
+});
+export type KnowledgeSourceData = z.infer<typeof knowledgeSourceSchema>;
+
+const FILE_TYPE_MESSAGE = "Use a PDF, Markdown or TXT file.";
+
+export const knowledgeFileNameSchema = z
+  .string()
+  .trim()
+  .min(1, FILE_TYPE_MESSAGE)
+  .max(KNOWLEDGE_LIMITS.fileName, "Use a file name of 255 characters or fewer.")
+  // No control characters or path separators in what is shown as the title.
+  .regex(/^[^\p{Cc}/\\]*$/u, "Rename the file and try again.")
+  .refine((name) => knowledgeFileExtension(name) !== null, FILE_TYPE_MESSAGE);
+
+export const knowledgePresignInputSchema = z.object({
+  fileName: knowledgeFileNameSchema,
+  size: z
+    .number()
+    .int()
+    .positive("That file is empty.")
+    .max(KNOWLEDGE_LIMITS.fileBytes, "Files can be up to 10 MB."),
+});
+
+export const knowledgePresignOutputSchema = z.object({
+  key: z.string(),
+  uploadUrl: z.string(),
+  /** Headers the browser must send with the PUT (they are signed). */
+  headers: z.record(z.string(), z.string()),
+});
+
+export const knowledgeConfirmInputSchema = z.object({
+  key: z.string().max(300),
+  fileName: knowledgeFileNameSchema,
+});
+
+export const textSourceTitleSchema = z
+  .string()
+  .trim()
+  .min(1, "Enter a title.")
+  .max(KNOWLEDGE_LIMITS.textTitle, "Use 120 characters or fewer.");
+
+export const textSourceTextSchema = z
+  .string()
+  .refine((text) => text.trim().length > 0, "Enter the text.")
+  .refine(
+    (text) => text.length <= KNOWLEDGE_LIMITS.textChars,
+    "Text sources can be up to 50,000 characters.",
+  );
+
+export const textSourceInputSchema = z.object({
+  title: textSourceTitleSchema,
+  text: textSourceTextSchema,
+});
+
+const knowledgeSourceIdInputSchema = z.object({ id: z.uuid() });
+
+const knowledgeErrors = {
+  ...dashboardErrors,
+  KNOWLEDGE_SOURCE_NOT_FOUND: {
+    message: "That source no longer exists.",
+  },
+  STORAGE_UNAVAILABLE: { message: "Uploads aren't available right now." },
+} as const;
+
+// ---------------------------------------------------------------------------
 // Conversations: the widget (visitor JWT) and the dashboard inbox (owner).
 
 /** A message body as typed: plain text, 1–4,000 characters after trimming. */
@@ -507,6 +619,85 @@ export const contract = {
         .errors(dashboardErrors)
         .output(widgetSettingsSchema),
     },
+    knowledge: {
+      list: oc
+        .route({
+          method: "GET",
+          path: "/dashboard/knowledge",
+          summary: "List the knowledge sources, newest first",
+          tags: ["Knowledge base"],
+        })
+        .errors(dashboardErrors)
+        .output(z.array(knowledgeSourceSchema)),
+      presignFile: oc
+        .route({
+          method: "POST",
+          path: "/dashboard/knowledge/files/presign",
+          summary: "Get a presigned upload URL for a knowledge file",
+          tags: ["Knowledge base"],
+        })
+        .errors(knowledgeErrors)
+        .input(knowledgePresignInputSchema)
+        .output(knowledgePresignOutputSchema),
+      confirmFile: oc
+        .route({
+          method: "POST",
+          path: "/dashboard/knowledge/files/confirm",
+          summary: "Check an uploaded file and add it as a knowledge source",
+          description:
+            "A file with the same name as an existing file source replaces it.",
+          tags: ["Knowledge base"],
+        })
+        .errors({
+          ...knowledgeErrors,
+          INVALID_FILE: {
+            message: "Use a PDF, Markdown or TXT file up to 10 MB.",
+          },
+        })
+        .input(knowledgeConfirmInputSchema)
+        .output(knowledgeSourceSchema),
+      createText: oc
+        .route({
+          method: "POST",
+          path: "/dashboard/knowledge/texts",
+          summary: "Add a text source",
+          tags: ["Knowledge base"],
+        })
+        .errors(knowledgeErrors)
+        .input(textSourceInputSchema)
+        .output(knowledgeSourceSchema),
+      getText: oc
+        .route({
+          method: "GET",
+          path: "/dashboard/knowledge/texts/{id}",
+          summary: "A text source's title and text, for editing",
+          tags: ["Knowledge base"],
+        })
+        .errors(knowledgeErrors)
+        .input(knowledgeSourceIdInputSchema)
+        .output(textSourceInputSchema),
+      updateText: oc
+        .route({
+          method: "PUT",
+          path: "/dashboard/knowledge/texts/{id}",
+          summary: "Edit a text source (it is processed again)",
+          tags: ["Knowledge base"],
+        })
+        .errors(knowledgeErrors)
+        .input(knowledgeSourceIdInputSchema.extend(textSourceInputSchema.shape))
+        .output(knowledgeSourceSchema),
+      remove: oc
+        .route({
+          method: "DELETE",
+          path: "/dashboard/knowledge/{id}",
+          summary: "Delete a knowledge source and its stored content",
+          description: "Deleting a source that no longer exists succeeds.",
+          tags: ["Knowledge base"],
+        })
+        .errors(dashboardErrors)
+        .input(knowledgeSourceIdInputSchema)
+        .output(z.object({ ok: z.literal(true) })),
+    },
   },
   widget: {
     config: oc
@@ -587,6 +778,8 @@ export const errorStatusMap = {
   DOMAIN_EXISTS: 409,
   DOMAIN_LIMIT: 409,
   INVALID_AVATAR: 400,
+  INVALID_FILE: 400,
+  KNOWLEDGE_SOURCE_NOT_FOUND: 404,
   STORAGE_UNAVAILABLE: 503,
   CONVERSATION_NOT_FOUND: 404,
   INVALID_STATE: 409,

@@ -23,7 +23,13 @@ import type {
 } from "@/server/context";
 import { disabledPublisher } from "@/server/realtime/publish";
 import { router } from "@/server/router";
-import { createS3AvatarStorage } from "@/server/storage";
+import {
+  createS3AvatarStorage,
+  createS3KnowledgeStorage,
+} from "@/server/storage";
+
+/** Knowledge storage is not used here; any bucket call fails as unconfigured. */
+const unconfiguredKnowledgeStorage = createS3KnowledgeStorage({});
 
 const runId = randomUUID().slice(0, 8);
 const createdWorkspaceIds = new Set<string>();
@@ -106,6 +112,7 @@ function clientFor(
   const context: InitialContext = {
     getSession: async () => current,
     storage,
+    knowledgeStorage: unconfiguredKnowledgeStorage,
     publisher: disabledPublisher,
     defer: () => {},
   };

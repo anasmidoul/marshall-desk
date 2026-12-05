@@ -40,6 +40,29 @@ export type AvatarStorage = {
   publicUrl(key: string): string | null;
 };
 
+/**
+ * Knowledge source storage (the private `uploads` bucket). Same conventions as
+ * `AvatarStorage`: route handlers pass the S3 implementation, tests a fake,
+ * and bucket calls throw `StorageUnavailableError` when unconfigured.
+ */
+export type KnowledgeStorage = {
+  /** A presigned PUT URL and the headers the uploader must send with it. */
+  presignPut(input: {
+    key: string;
+    contentType: string;
+    size: number;
+  }): Promise<{ url: string; headers: Record<string, string> }>;
+  /** The object's size and type, or null when it doesn't exist. */
+  head(key: string): Promise<StoredObject | null>;
+  /** Up to the first `bytes` bytes of the object. */
+  readPrefix(key: string, bytes: number): Promise<Uint8Array>;
+  /** Stores a text source's text as a UTF-8 `.txt` object. */
+  putText(key: string, text: string): Promise<void>;
+  /** A stored text object, or null when it doesn't exist. */
+  getText(key: string): Promise<string | null>;
+  delete(key: string): Promise<void>;
+};
+
 /** The realtime Worker's parties: the inbox room and a conversation room. */
 export type RealtimeParty = "workspace" | "conversation";
 
@@ -65,6 +88,7 @@ export type RealtimePublisher = {
 export type InitialContext = {
   getSession: (options?: { fresh?: boolean }) => Promise<Session | null>;
   storage: AvatarStorage;
+  knowledgeStorage: KnowledgeStorage;
   /** Realtime publishing; used only through `publishAfterCommit`. */
   publisher: RealtimePublisher;
   /**

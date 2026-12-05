@@ -33,6 +33,10 @@ import type {
 } from "@/server/context";
 import { createHttpPublisher } from "@/server/realtime/publish";
 import { router } from "@/server/router";
+import { createS3KnowledgeStorage } from "@/server/storage";
+
+/** Knowledge storage is not used here; any bucket call fails as unconfigured. */
+const unconfiguredKnowledgeStorage = createS3KnowledgeStorage({});
 
 const runId = randomUUID().slice(0, 8);
 const createdWorkspaceIds = new Set<string>();
@@ -111,6 +115,7 @@ function ownerClient(current: Session | null, realtime = newRealtime()) {
   const context: InitialContext = {
     getSession: async () => current,
     storage: unusedStorage,
+    knowledgeStorage: unconfiguredKnowledgeStorage,
     ...realtimeContext(realtime),
   };
   return createRouterClient(router, { context });
@@ -122,6 +127,7 @@ function widgetClient(token: string | undefined, realtime = newRealtime()) {
   const context: InitialContext = {
     getSession: () => Promise.reject(new Error("owner session not expected")),
     storage: unusedStorage,
+    knowledgeStorage: unconfiguredKnowledgeStorage,
     ...realtimeContext(realtime),
     request: new Request("http://localhost:3000/api/rpc", { headers }),
   };
@@ -522,6 +528,7 @@ describe("publish after commit", () => {
       const context: InitialContext = {
         getSession: async () => a.owner,
         storage: unusedStorage,
+        knowledgeStorage: unconfiguredKnowledgeStorage,
         publisher: new RecordingPublisher(),
         defer: () => {
           throw new Error("after() outside a request scope");

@@ -16,7 +16,7 @@ import { base } from "./base";
 import type { AvatarStorage } from "./context";
 import { LOCALHOST, normalizeHostname } from "./domains";
 import { requireWorkspace } from "./middleware";
-import { StorageUnavailableError } from "./storage";
+import { deleteQuietly, withStorage } from "./storage";
 
 type AvatarContentType = (typeof AVATAR_CONTENT_TYPES)[number];
 
@@ -206,28 +206,6 @@ function hasImageSignature(bytes: Uint8Array, type: AvatarContentType) {
 
 function mediaType(contentType: string | null): string | null {
   return contentType?.split(";")[0]?.trim().toLowerCase() ?? null;
-}
-
-/** Runs a storage call, turning missing configuration into STORAGE_UNAVAILABLE. */
-async function withStorage<T>(
-  call: () => Promise<T>,
-  unavailable: () => Error,
-): Promise<T> {
-  try {
-    return await call();
-  } catch (error) {
-    if (error instanceof StorageUnavailableError) throw unavailable();
-    throw error;
-  }
-}
-
-/** Deletes an object without failing the request; failures are logged. */
-async function deleteQuietly(storage: AvatarStorage, key: string) {
-  try {
-    await storage.delete(key);
-  } catch (error) {
-    console.error(`Could not delete avatar object ${key}`, error);
-  }
 }
 
 const presignAvatar = base.dashboard.avatar.presign

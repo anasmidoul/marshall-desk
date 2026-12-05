@@ -35,6 +35,7 @@ const MODELS: Record<string, ScopedModel> = {
       "visitors",
       "conversations",
       "messages",
+      "knowledgeSources",
     ],
   },
   WorkspaceMember: {
@@ -81,6 +82,13 @@ const MODELS: Record<string, ScopedModel> = {
       "createdAt",
     ],
     relations: ["workspace", "conversation"],
+  },
+  KnowledgeSource: {
+    scope: (workspaceId) => ({ workspaceId }),
+    workspaceColumn: "workspaceId",
+    // The object key is fixed at creation: it was minted for this workspace.
+    immutable: ["id", "workspaceId", "type", "createdAt"],
+    relations: ["workspace"],
   },
 };
 
@@ -286,6 +294,9 @@ export type WorkspaceDb = Readonly<{
   visitor: Readonly<Pick<ExtendedClient["visitor"], ScopedOperation>>;
   conversation: Readonly<Pick<ExtendedClient["conversation"], ScopedOperation>>;
   message: Readonly<Pick<ExtendedClient["message"], ScopedOperation>>;
+  knowledgeSource: Readonly<
+    Pick<ExtendedClient["knowledgeSource"], ScopedOperation>
+  >;
   /**
    * Runs `fn` in one interactive transaction. `tx` is scoped exactly like
    * this client (same workspace, same operations); nested transactions are
@@ -324,6 +335,7 @@ type DelegateSource = Pick<
   | "visitor"
   | "conversation"
   | "message"
+  | "knowledgeSource"
 >;
 
 function delegatesOf(source: DelegateSource): WorkspaceTx {
@@ -334,5 +346,6 @@ function delegatesOf(source: DelegateSource): WorkspaceTx {
     visitor: exposeOperations(source.visitor),
     conversation: exposeOperations(source.conversation),
     message: exposeOperations(source.message),
+    knowledgeSource: exposeOperations(source.knowledgeSource),
   };
 }

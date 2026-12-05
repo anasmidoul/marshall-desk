@@ -4,6 +4,7 @@ import { ORPCError } from "@orpc/server";
 import { base } from "./base";
 import { requireFreshVerifiedSession, requireWorkspace } from "./middleware";
 import { conversationsRouter } from "./conversations";
+import { knowledgeRouter } from "./knowledge";
 import { realtimeRouter } from "./realtime/router";
 import { settingsRouter } from "./settings";
 import { widgetRouter } from "./widget/router";
@@ -38,6 +39,7 @@ export const router = base.router({
   dashboard: {
     workspace: { get: getWorkspace },
     ...settingsRouter,
+    ...knowledgeRouter,
     ...conversationsRouter,
     ...realtimeRouter,
   },

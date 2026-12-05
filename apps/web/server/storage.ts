@@ -1,7 +1,8 @@
-// Agent avatar storage on Neon Object Storage (S3-compatible), behind the
-// AvatarStorage interface the procedures receive through the oRPC context.
-// The storage variables are optional at build and load time: without them the
-// avatar procedures answer STORAGE_UNAVAILABLE and the rest of the app works.
+// Object storage on Neon Object Storage (S3-compatible): agent avatars and
+// knowledge sources, behind the AvatarStorage and KnowledgeStorage interfaces
+// the procedures receive through the oRPC context. The storage variables are
+// optional at build and load time: without them the upload procedures answer
+// STORAGE_UNAVAILABLE and the rest of the app works.
 import {
   DeleteObjectCommand,
   GetObjectCommand,
@@ -13,10 +14,12 @@ import {
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { z } from "zod";
 
-import type { AvatarStorage } from "./context";
+import type { AvatarStorage, KnowledgeStorage } from "./context";
 
 /** Public-read bucket for agent avatars (declared in neon.ts). */
 export const AVATAR_BUCKET = "user-profile-images";
+/** Private bucket for knowledge files and text sources (declared in neon.ts). */
+export const KNOWLEDGE_BUCKET = "uploads";
 
 /** Presigned upload URLs expire after five minutes. */
 const PRESIGN_EXPIRES_SECONDS = 300;
@@ -60,15 +63,12 @@ function isRangeNotSatisfiable(error: unknown): boolean {
 }
 
 /**
- * The S3 implementation. The client is created on first use from the
- * environment, validated then (not at module load).
+ * Lazily creates the S3 client from the environment, validated on first use
+ * (not at module load).
  */
-export function createS3AvatarStorage(
-  source: Record<string, string | undefined> = process.env,
-): AvatarStorage {
+function lazyClient(source: Record<string, string | undefined>) {
   let client: S3Client | undefined;
-
-  function getClient(): S3Client {
+  return function getClient(): S3Client {
     if (client) return client;
     const parsed = storageEnvSchema.safeParse(source);
     if (!parsed.success) {
@@ -95,12 +95,23 @@ export function createS3AvatarStorage(
       retryMode: "standard",
     });
     return client;
-  }
+  };
+}
 
+/** The operations both buckets share. */
+function bucketOperations(bucket: string, getClient: () => S3Client) {
   return {
-    async presignPut({ key, contentType, size }) {
+    async presignPut({
+      key,
+      contentType,
+      size,
+    }: {
+      key: string;
+      contentType: string;
+      size: number;
+    }) {
       const command = new PutObjectCommand({
-        Bucket: AVATAR_BUCKET,
+        Bucket: bucket,
         Key: key,
         ContentType: contentType,
         ContentLength: size,
@@ -120,10 +131,10 @@ export function createS3AvatarStorage(
       };
     },
 
-    async head(key) {
+    async head(key: string) {
       try {
         const result = await getClient().send(
-          new HeadObjectCommand({ Bucket: AVATAR_BUCKET, Key: key }),
+          new HeadObjectCommand({ Bucket: bucket, Key: key }),
         );
         return {
           size: result.ContentLength ?? 0,
@@ -135,11 +146,11 @@ export function createS3AvatarStorage(
       }
     },
 
-    async readPrefix(key, bytes) {
+    async readPrefix(key: string, bytes: number) {
       try {
         const result = await getClient().send(
           new GetObjectCommand({
-            Bucket: AVATAR_BUCKET,
+            Bucket: bucket,
             Key: key,
             Range: `bytes=0-${bytes - 1}`,
           }),
@@ -153,12 +164,20 @@ export function createS3AvatarStorage(
       }
     },
 
-    async delete(key) {
+    async delete(key: string) {
       await getClient().send(
-        new DeleteObjectCommand({ Bucket: AVATAR_BUCKET, Key: key }),
+        new DeleteObjectCommand({ Bucket: bucket, Key: key }),
       );
     },
+  };
+}
 
+/** The avatar bucket's S3 implementation. */
+export function createS3AvatarStorage(
+  source: Record<string, string | undefined> = process.env,
+): AvatarStorage {
+  return {
+    ...bucketOperations(AVATAR_BUCKET, lazyClient(source)),
     publicUrl(key) {
       const endpoint = endpointSchema.safeParse(source["AWS_ENDPOINT_URL_S3"]);
       return endpoint.success ? avatarPublicUrl(endpoint.data, key) : null;
@@ -166,5 +185,62 @@ export function createS3AvatarStorage(
   };
 }
 
+/** The knowledge bucket's S3 implementation. */
+export function createS3KnowledgeStorage(
+  source: Record<string, string | undefined> = process.env,
+): KnowledgeStorage {
+  const getClient = lazyClient(source);
+  return {
+    ...bucketOperations(KNOWLEDGE_BUCKET, getClient),
+    async putText(key, text) {
+      await getClient().send(
+        new PutObjectCommand({
+          Bucket: KNOWLEDGE_BUCKET,
+          Key: key,
+          Body: text,
+          ContentType: "text/plain; charset=utf-8",
+        }),
+      );
+    },
+    async getText(key) {
+      try {
+        const result = await getClient().send(
+          new GetObjectCommand({ Bucket: KNOWLEDGE_BUCKET, Key: key }),
+        );
+        return (await result.Body?.transformToString("utf-8")) ?? "";
+      } catch (error) {
+        if (isNotFound(error)) return null;
+        throw error;
+      }
+    },
+  };
+}
+
+/** Runs a storage call, turning missing configuration into `unavailable()` (STORAGE_UNAVAILABLE). */
+export async function withStorage<T>(
+  call: () => Promise<T>,
+  unavailable: () => Error,
+): Promise<T> {
+  try {
+    return await call();
+  } catch (error) {
+    if (error instanceof StorageUnavailableError) throw unavailable();
+    throw error;
+  }
+}
+
+/** Deletes an object without failing the request; failures are logged. */
+export async function deleteQuietly(
+  storage: { delete(key: string): Promise<void> },
+  key: string,
+) {
+  try {
+    await storage.delete(key);
+  } catch (error) {
+    console.error(`Could not delete object ${key}`, error);
+  }
+}
+
 /** The app's storage, shared by the route handlers and the server-side client. */
 export const avatarStorage: AvatarStorage = createS3AvatarStorage();
+export const knowledgeStorage: KnowledgeStorage = createS3KnowledgeStorage();
