@@ -75,8 +75,15 @@ export function ReplyComposer({
     setSending(true);
     try {
       await onSend(sent.trim());
-      // Keep anything typed while the send was in flight.
-      setText((current) => (current === sent ? "" : current));
+      // Keep only what was typed after the sent text while the send was in
+      // flight, so sending again doesn't repeat it.
+      setText((current) =>
+        current === sent
+          ? ""
+          : current.startsWith(sent)
+            ? current.slice(sent.length).trimStart()
+            : current,
+      );
     } catch {
       // The view shows why; the draft stays for another try.
     } finally {

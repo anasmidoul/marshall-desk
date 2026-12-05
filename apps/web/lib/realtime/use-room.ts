@@ -14,6 +14,9 @@ import { publicEnv } from "@/lib/public-env";
 // caller can invalidate and resync.
 
 /** "offline": realtime isn't configured (no NEXT_PUBLIC_REALTIME_HOST). */
+/** Close code the Worker uses when a socket's session (token) expires. */
+const SESSION_EXPIRED = 4401;
+
 export type RoomStatus = "connecting" | "open" | "reconnecting" | "offline";
 
 type UseRoomOptions<Schema extends z.ZodType> = {
@@ -62,6 +65,7 @@ export function useRealtimeRoom<Schema extends z.ZodType>({
   });
 
   const enabled = room !== null && host !== null;
+  const socketRef = useRef<{ reconnect: () => void } | null>(null);
   const socket = usePartySocket({
     host: enabled ? host : "localhost",
     party,
@@ -81,7 +85,14 @@ export function useRealtimeRoom<Schema extends z.ZodType>({
       openedRoom.current = room;
       latest.current.onOpen?.();
     },
-    onClose() {
+    onClose(event: CloseEvent) {
+      // 4401: the Worker ended the socket's session (token expiry). That's
+      // routine, not an outage: reconnect at once with a fresh token instead
+      // of waiting out partysocket's backoff, and keep the status "open".
+      if (event.code === SESSION_EXPIRED && openedRoom.current === room) {
+        socketRef.current?.reconnect();
+        return;
+      }
       setState({
         room,
         status: openedRoom.current === room ? "reconnecting" : "connecting",
@@ -99,6 +110,10 @@ export function useRealtimeRoom<Schema extends z.ZodType>({
       if (parsed.success) latest.current.onEvent(parsed.data);
     },
   });
+
+  useEffect(() => {
+    socketRef.current = socket;
+  }, [socket]);
 
   /** Browsers send only typing events; the Worker authorizes them by role. */
   function sendTyping(typing: boolean) {

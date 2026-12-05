@@ -7,7 +7,8 @@
  *   dropped (clients resend "typing" while the user keeps writing).
  * - At most {@link TYPING_MAX_PER_WINDOW} events per connection within
  *   {@link TYPING_RATE_WINDOW_MS} are relayed; the rest are dropped, so one
- *   socket can't flood a room by alternating values.
+ *   socket can't flood a room by alternating values. A "stopped" that ends a
+ *   relayed "typing" always passes.
  */
 
 /** Repeats of the same typing value within this window are not relayed. */
@@ -44,7 +45,16 @@ export class TypingGate {
     entry.relayedAt = entry.relayedAt.filter(
       (at) => now - at < TYPING_RATE_WINDOW_MS,
     );
-    if (entry.relayedAt.length >= TYPING_MAX_PER_WINDOW) return false;
+    // Over the cap, still let "stopped" through after a relayed "typing", so
+    // receivers don't show a stale indicator until their own expiry. Bounded:
+    // the next exemption needs another "typing" to pass the cap first.
+    const stopsRelayedTyping = !typing && last?.typing === true;
+    if (
+      entry.relayedAt.length >= TYPING_MAX_PER_WINDOW &&
+      !stopsRelayedTyping
+    ) {
+      return false;
+    }
     entry.relayedAt.push(now);
     entry.last = { typing, at: now };
     return true;

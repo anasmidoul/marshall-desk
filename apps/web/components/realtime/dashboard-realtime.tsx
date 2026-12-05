@@ -23,6 +23,7 @@ import {
 import { visitorLabel } from "@/components/inbox/model";
 import {
   applyActivityToList,
+  applyState,
   entersWaiting,
   isNewerMessage,
 } from "@/components/realtime/inbox-cache";
@@ -207,6 +208,18 @@ export function DashboardRealtimeProvider({
           }),
           refetchType: "none",
         });
+      } else {
+        // Activity carries the conversation's state after its commit. Apply
+        // it to the open history when the activity is at least as new, so a
+        // late `conversation.state` event (ignored there as older than the
+        // list's activity) can't leave the thread in a stale state.
+        queryClient.setQueryData(
+          orpc.dashboard.conversations.get.queryKey({
+            input: { id: event.conversationId },
+          }),
+          (detail) =>
+            detail && applyState(detail, event.state, event.lastActivityAt),
+        );
       }
       if (list) {
         const result = applyActivityToList(list, event, open);
