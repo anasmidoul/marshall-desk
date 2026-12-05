@@ -38,7 +38,7 @@ Run from the repo root:
 
 There is no row-level security; isolation is the server's job.
 
-- Workspace comes only from a verified source: the owner's membership (`dashboard.*` middleware), the visitor JWT's `wid`/`cid` (`widget.*` middleware, check `aud` and `exp`), or the knowledge source row for an object key (ingestion).
+- Workspace comes only from a verified source: the owner's membership (`dashboard.*` middleware), the visitor JWT's `wid`/`cid` (`widget.*` middleware, check `aud` and `exp`), or the knowledge source row for an object key (ingestion). The public widget config, the visitor-session exchange and the embed's CSP resolve the widget key with the narrow `findPublicWidgetByKey` lookup in `packages/db`.
 - A `workspace_id` in a request body, query string or header is untrusted input.
 - Procedures use the workspace-scoped Prisma client from middleware. The unscoped client belongs to the auto-close cron and migrations.
 - Raw SQL lives only in TypedSQL files in `packages/db`, and each one takes the workspace ID as a parameter.
