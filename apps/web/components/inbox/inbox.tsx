@@ -9,7 +9,7 @@ import {
 } from "lucide-react";
 import { useDefaultLayout, usePanelRef } from "react-resizable-panels";
 import { useSuspenseQuery } from "@tanstack/react-query";
-import { useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 
 import { ConversationList } from "@/components/inbox/conversation-list";
 import { ConversationView } from "@/components/inbox/conversation-view";
@@ -31,7 +31,15 @@ import {
   type InboxActions,
   type InboxTab,
 } from "@/components/inbox/use-inbox";
+import {
+  useConversationRoom,
+  type OwnerTyping,
+} from "@/components/inbox/use-conversation-room";
 import { VisitorDetails } from "@/components/inbox/visitor-details";
+import {
+  useDashboardRealtime,
+  useVisitorTyping,
+} from "@/components/realtime/dashboard-realtime";
 import { orpc } from "@/lib/orpc/client";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -109,6 +117,7 @@ type InboxModel = {
   open: (id: string) => void;
   close: () => void;
   actions: InboxActions;
+  ownerTyping: OwnerTyping;
 };
 
 function ListPane({
@@ -327,6 +336,7 @@ function DesktopInbox({ model }: { model: InboxModel }) {
             <ConversationView
               conversation={model.selected}
               actions={model.actions}
+              ownerTyping={model.ownerTyping}
               detailsToggle={
                 <DetailsButton
                   pressed={detailsVisible}
@@ -412,6 +422,7 @@ function TabletInbox({ model }: { model: InboxModel }) {
               <ConversationView
                 conversation={model.selected}
                 actions={model.actions}
+                ownerTyping={model.ownerTyping}
                 detailsToggle={
                   <DetailsButton onClick={() => setDetailsOpen(true)} />
                 }
@@ -449,6 +460,7 @@ function PhoneInbox({ model }: { model: InboxModel }) {
         <ConversationView
           conversation={model.selected}
           actions={model.actions}
+          ownerTyping={model.ownerTyping}
           onBack={model.close}
           detailsToggle={<DetailsButton onClick={() => setDetailsOpen(true)} />}
         />
@@ -485,7 +497,11 @@ export function Inbox({ owner }: { owner: OwnerProfile }) {
   );
   const [measureRef, layout] = useInboxLayout();
   const now = useNow();
-  const { conversations, actions } = useInboxConversations();
+  const { conversations: loaded, actions } = useInboxConversations();
+  const typingIds = useVisitorTyping();
+  const conversations = loaded.map((c) =>
+    typingIds.has(c.id) ? { ...c, typing: true } : c,
+  );
   const [selectedId, select] = useSelectedConversationId();
   const [tab, setTab] = useState<InboxTab>("open");
   const [query, setQuery] = useState("");
@@ -498,7 +514,16 @@ export function Inbox({ owner }: { owner: OwnerProfile }) {
   const summary = fromUrl ?? (layout && layout !== "phone" ? firstInTab : null);
   const history = useConversationHistory(summary?.id ?? null);
   // The loaded history is the fresher copy; the list entry stands in meanwhile.
-  const selected = summary && (history ?? summary);
+  const selected =
+    summary && (history ? { ...history, typing: summary.typing } : summary);
+  const { ownerTyping } = useConversationRoom(selected?.id ?? null);
+  // New visitor messages in the open conversation (focused tab) stay read.
+  const { setOpenConversation } = useDashboardRealtime();
+  const openId = selected?.id ?? null;
+  useEffect(() => {
+    setOpenConversation(openId);
+    return () => setOpenConversation(null);
+  }, [openId, setOpenConversation]);
 
   const lists = Object.fromEntries(
     TABS.map(({ value }) => [
@@ -539,6 +564,7 @@ export function Inbox({ owner }: { owner: OwnerProfile }) {
       if (selected) actions.markRead(selected.id);
       select(null);
     },
+    ownerTyping,
     actions: {
       ...actions,
       // Acting on the default (first) conversation pins it in the URL, so it

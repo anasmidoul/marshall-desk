@@ -101,6 +101,7 @@
   --animate-headline-fade: headline-fade 0.85s var(--ease-out-expo) both;
   --animate-slide-down: slide-down 0.7s var(--ease-out-expo) both;
   --animate-link-in: link-in 0.4s var(--ease-out-expo) both;
+  --animate-typing-dot: typing-dot 1.2s ease-in-out infinite;
 
   @keyframes reveal {
     from {
@@ -132,6 +133,19 @@
     to {
       opacity: 1;
       transform: none;
+    }
+  }
+  /* Typing indicator: each dot rises and brightens in turn. */
+  @keyframes typing-dot {
+    0%,
+    60%,
+    100% {
+      opacity: 0.35;
+      transform: translateY(0);
+    }
+    30% {
+      opacity: 1;
+      transform: translateY(-3px);
     }
   }
   @keyframes link-in {

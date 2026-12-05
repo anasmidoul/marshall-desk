@@ -4,6 +4,7 @@ import { Suspense, type ReactNode } from "react";
 import { DashboardAccentProvider } from "@/components/dashboard/accent-provider";
 import { AppSidebar } from "@/components/dashboard/app-sidebar";
 import { DashboardShellSkeleton } from "@/components/dashboard/dashboard-shell-skeleton";
+import { DashboardRealtimeProvider } from "@/components/realtime/dashboard-realtime";
 import { SiteHeader } from "@/components/dashboard/site-header";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -48,8 +49,11 @@ async function DashboardShell({ children }: { children: ReactNode }) {
           <AppSidebar collapsible="icon" variant="inset" user={user} />
           {/* Inset: content sits in a rounded panel; clip (not hidden) keeps sticky children working. */}
           <SidebarInset className="overflow-clip">
-            <SiteHeader />
-            {children}
+            {/* The workspace room: live inbox and notifications on every page. */}
+            <DashboardRealtimeProvider>
+              <SiteHeader />
+              {children}
+            </DashboardRealtimeProvider>
           </SidebarInset>
         </SidebarProvider>
       </TooltipProvider>

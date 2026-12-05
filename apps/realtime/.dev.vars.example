@@ -1,0 +1,9 @@
+# Copy to .dev.vars for `wrangler dev` and fill in the values. In production,
+# set each one with `wrangler secret put <NAME>` (secrets survive deploys).
+#
+# APP_ORIGIN: Origin(s) allowed to open sockets, one origin or a
+# comma-separated list without spaces or paths, e.g. http://localhost:3000
+APP_ORIGIN=
+VISITOR_JWT_SECRET=
+REALTIME_TICKET_SECRET=
+REALTIME_PUBLISH_SECRET=

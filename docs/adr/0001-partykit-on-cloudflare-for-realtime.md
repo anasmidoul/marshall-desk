@@ -16,5 +16,5 @@ MarshallDesk needs live delivery of messages, streamed agent replies, typing ind
 
 - A third platform (Cloudflare) with its own account, deploy (`wrangler`) and config (`apps/realtime/wrangler.jsonc`). Durable Object bindings and migrations are written by hand.
 - The docs to follow are github.com/cloudflare/partykit, not docs.partykit.io; old `partykit/server` examples do not apply.
-- PartyKit must verify two token types: owner JWTs against Neon Auth's JWKS, and visitor JWTs with a shared HS256 secret.
+- PartyKit must verify two token types: owner room tickets and visitor JWTs, both HS256 with their own secrets. (This originally said owner JWTs against Neon Auth's JWKS; [ADR 0007](0007-realtime-rooms-and-owner-room-tickets.md) replaced that with room tickets minted by Next.js.)
 - Agent replies stream through PartyKit too: Next.js publishes the reply text to the conversation room in batches of about 100 ms. One delivery channel serves the widget and the dashboard, the owner watches answers form live, and a widget that reconnects mid-answer still receives it. The cost is many publishes per answer, kept down by batching.

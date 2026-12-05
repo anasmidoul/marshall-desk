@@ -184,6 +184,12 @@ importers:
 
   apps/realtime:
     dependencies:
+      '@marshal-desk/shared':
+        specifier: workspace:*
+        version: link:../../packages/shared
+      jose:
+        specifier: ^6.2.5
+        version: 6.2.5
       partyserver:
         specifier: ^0.5.10
         version: 0.5.10(@cloudflare/workers-types@5.20261123.1)
@@ -194,6 +200,9 @@ importers:
       '@cloudflare/workers-types':
         specifier: ^5.20261123.1
         version: 5.20261123.1
+      vitest:
+        specifier: ^5.1.1
+        version: 5.1.1(@types/node@24.19.2)(vite@8.3.8(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0))
       wrangler:
         specifier: ^4.166.0
         version: 4.166.0(@cloudflare/workers-types@5.20261123.1)(@types/node@24.19.2)(vitest@5.1.1(@types/node@24.19.2)(vite@8.3.8(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)))

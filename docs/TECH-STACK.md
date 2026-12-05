@@ -34,7 +34,7 @@ Versions were checked against the npm registry on 2026-11-24. "Pinned" means ins
 | Widget loader | Plain TypeScript bundled with `esbuild` 0.28.x (devDependency of `apps/web`) | Built from `widget-loader/` into `public/widget.js` (`predev` / `prebuild`, not committed; IIFE, ~2.5 KB); served as `/widget.js` with a short `Cache-Control`; injects the iframe for `/embed/[widgetKey]` |
 | Avatars | `@dicebear/core` 9 + `@dicebear/glass` 9 | Generated locally, no external requests. Keep core on 9: the style packages are still on 9 and core 10 breaks their peer range |
 | Geolocation | `@vercel/functions` `geolocation()` | Returns `country`, `city`, `countryRegion` and more. Its `region` field is Vercel's data center, not the visitor's. No timezone: the widget reports it |
-| JWT library | `jose` 6.x | HS256 visitor JWTs (and room tickets later), minted and verified in `apps/web`, verified in `apps/realtime` |
+| JWT library | `jose` 6.x | HS256 visitor JWTs and owner room tickets, minted in `apps/web`, verified in `apps/web` (visitor JWTs) and `apps/realtime` (both) |
 | User-agent parsing | `ua-parser-js` 1.x, **pinned to major 1** | MIT; 2.x is AGPL-3.0. Server-side only (visitor details: browser and OS); the raw user agent is never stored. No bundled types: a minimal declaration lives in `apps/web/types/ua-parser-js.d.ts` |
 
 ## Data
@@ -78,7 +78,7 @@ Declared in `neon.ts` and applied with `neon deploy`. Branches: development and 
 | Concern | Choice | Notes |
 | --- | --- | --- |
 | Server | `partyserver` on Cloudflare Workers + Durable Objects | Deployed with `wrangler`; config in `apps/realtime/wrangler.jsonc` (`nodejs_compat`, Durable Object bindings and migrations written by hand) |
-| Client | `partysocket` | |
+| Client | `partysocket` 1.3.x (`usePartySocket` in `apps/web/lib/realtime/use-room.ts`) | The `query` function fetches a fresh room ticket or visitor JWT on every (re)connect and must reject with a real `Error` (issue #434) |
 | Docs | https://github.com/cloudflare/partykit | docs.partykit.io covers the shut-down hosted platform; its `partykit/server` API no longer applies |
 
 ## Hosting
@@ -99,6 +99,7 @@ Kept in each platform's environment settings, never in the repo:
 - Neon AI Gateway token and base URL
 - OpenAI API key
 - Visitor JWT signing secret (shared by Next.js and PartyKit)
+- Room ticket secret (shared by Next.js and PartyKit; owner room tickets, [ADR 0007](adr/0007-realtime-rooms-and-owner-room-tickets.md))
 - PartyKit publish secret (shared by Next.js, Neon Functions and PartyKit)
 - Object storage credentials
 

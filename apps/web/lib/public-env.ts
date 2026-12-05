@@ -23,7 +23,39 @@ if (!appUrl.success) {
   );
 }
 
+/** host[:port] only: partysocket adds the scheme (ws for localhost, wss otherwise). */
+const realtimeHostSchema = z
+  .string({ message: "NEXT_PUBLIC_REALTIME_HOST is not set." })
+  .trim()
+  .regex(/^[a-z0-9.-]+(:\d{1,5})?$/i, {
+    message:
+      "NEXT_PUBLIC_REALTIME_HOST must be host[:port] without a scheme, such as realtime.example.com or localhost:8787.",
+  });
+
+// Undefined until first read; null when unset or invalid.
+let realtimeHost: string | null | undefined;
+
 export const publicEnv = {
   /** The app's origin without a trailing slash, e.g. https://app.example.com. */
   appUrl: appUrl.data,
-} as const;
+  /**
+   * The realtime Worker's host, or null when NEXT_PUBLIC_REALTIME_HOST is
+   * unset or invalid (realtime is then off, with one console warning). Read
+   * on first use, so pages without realtime don't need it.
+   */
+  get realtimeHost(): string | null {
+    if (realtimeHost !== undefined) return realtimeHost;
+    const parsed = realtimeHostSchema.safeParse(
+      process.env.NEXT_PUBLIC_REALTIME_HOST,
+    );
+    if (parsed.success) {
+      realtimeHost = parsed.data;
+    } else {
+      realtimeHost = null;
+      console.warn(
+        `Realtime is off: ${z.prettifyError(parsed.error).replace(/\n/g, " ")}`,
+      );
+    }
+    return realtimeHost;
+  },
+};
