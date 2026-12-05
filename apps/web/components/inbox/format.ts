@@ -1,4 +1,4 @@
-import type { ConversationState } from "@/components/inbox/mock-data";
+import type { ConversationState } from "@/components/inbox/model";
 
 const relativeFormat = new Intl.RelativeTimeFormat("en", {
   numeric: "auto",
@@ -35,33 +35,46 @@ export function formatDateTime(date: Date) {
   return dateTimeFormat.format(date);
 }
 
-/** Current time in a visitor's timezone, e.g. "3:42 PM". */
+/** Current time in a visitor's timezone, e.g. "3:42 PM"; null for an unknown zone. */
 export function formatLocalTime(now: Date, timeZone: string) {
-  return new Intl.DateTimeFormat("en", {
-    hour: "numeric",
-    minute: "2-digit",
-    timeZone,
-  }).format(now);
+  try {
+    return new Intl.DateTimeFormat("en", {
+      hour: "numeric",
+      minute: "2-digit",
+      timeZone,
+    }).format(now);
+  } catch {
+    // The widget reports the zone; a browser can send one Intl doesn't know.
+    return null;
+  }
 }
 
 /** Short UTC offset of a timezone, e.g. "GMT+1". */
 export function formatTimezoneOffset(now: Date, timeZone: string) {
-  return (
-    new Intl.DateTimeFormat("en", { timeZone, timeZoneName: "shortOffset" })
-      .formatToParts(now)
-      .find((part) => part.type === "timeZoneName")?.value ?? ""
-  );
+  try {
+    return (
+      new Intl.DateTimeFormat("en", { timeZone, timeZoneName: "shortOffset" })
+        .formatToParts(now)
+        .find((part) => part.type === "timeZoneName")?.value ?? ""
+    );
+  } catch {
+    return "";
+  }
 }
 
 const languageNames = new Intl.DisplayNames("en", { type: "language" });
 
 /** "German (Germany)" for "de-DE". */
 export function formatLanguage(tag: string) {
-  return languageNames.of(tag) ?? tag;
+  try {
+    return languageNames.of(tag) ?? tag;
+  } catch {
+    return tag;
+  }
 }
 
 export function formatReferrer(referrer: string | null) {
-  if (!referrer) return "Direct visit";
+  if (!referrer) return "Direct";
   try {
     return new URL(referrer).hostname.replace(/^www\./, "");
   } catch {
@@ -86,11 +99,6 @@ export function formatPreview(markdown: string) {
     .replace(/^\s*(#{1,6}|>|[-*+]|\d+\.)\s+/gm, "")
     .replace(/\s+/g, " ")
     .trim();
-}
-
-export function formatBytes(bytes: number) {
-  if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
 export const STATE_LABELS: Record<ConversationState, string> = {

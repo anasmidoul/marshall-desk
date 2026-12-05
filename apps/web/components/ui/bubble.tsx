@@ -37,9 +37,10 @@ const bubbleVariants = cva(
         "outline-card":
           "*:data-[slot=bubble-content]:border-border *:data-[slot=bubble-content]:bg-transparent",
         // Product: the owner's messages. A primary fill whose Markdown (links,
-        // inline code) stays legible on it.
+        // inline code) stays legible on it. Streamdown renders safe links as
+        // buttons (`data-streamdown="link"`, `text-primary`), so those too.
         strong:
-          "*:data-[slot=bubble-content]:bg-primary *:data-[slot=bubble-content]:text-primary-foreground [&_a]:text-primary-foreground [&_code]:bg-primary-foreground/15 [&_code]:text-primary-foreground",
+          "*:data-[slot=bubble-content]:bg-primary *:data-[slot=bubble-content]:text-primary-foreground [&_a]:text-primary-foreground [&_[data-streamdown=link]]:text-primary-foreground [&_code]:bg-primary-foreground/15 [&_code]:text-primary-foreground",
         // Widget: the visitor's own messages, filled with the widget preset.
         widget:
           "*:data-[slot=bubble-content]:rounded-2xl *:data-[slot=bubble-content]:bg-widget *:data-[slot=bubble-content]:px-3.5 *:data-[slot=bubble-content]:text-widget-foreground",

@@ -20,12 +20,14 @@ Project-wide rules are in the root [AGENTS.md](../../AGENTS.md). This file cover
 - `app/api/auth/[...path]/route.ts` is the Neon Auth handler.
 - oRPC handlers: `RPCHandler` in `app/api/rpc/[[...rest]]/route.ts`, `OpenAPIHandler` in `app/api/v1/[[...rest]]/route.ts`. Both delegate to `server/handlers.ts`.
 - `server/` holds the oRPC router, middleware and handlers.
-- `proxy.ts` (Next.js 16's `middleware.ts`) is the Neon Auth middleware: it only redirects. Pages and procedures check the session themselves.
+- `proxy.ts` (Next.js 16's `middleware.ts`) runs the Neon Auth middleware for `/dashboard` and `/onboarding` (it only redirects; pages and procedures check the session themselves) and sets the embed page's `Content-Security-Policy: frame-ancestors` from the workspace's allowed domains (`server/embed-policy.ts`).
+- `/widget.js` is the loader, built from `widget-loader/` by esbuild into `public/widget.js` (`predev` / `prebuild`; not committed).
 
 ## Data flow
 
 - Prisma is touched only inside oRPC procedures, through the workspace-scoped client the middleware provides. Pages and components reach data through procedures.
-- Before a workspace is known, `server/` uses the two pre-workspace helpers of `@marshal-desk/db`: `findMembershipByUserId` (middleware) and `createWorkspaceForOwner` (onboarding). ESLint keeps them and `createWorkspaceDb` inside `server/` and `tests/`.
+- Before a workspace is known, `server/` uses the three pre-workspace helpers of `@marshal-desk/db`: `findMembershipByUserId` (dashboard middleware), `createWorkspaceForOwner` (onboarding) and `findPublicWidgetByKey` (the public widget config, the visitor-session exchange and the embed's CSP). ESLint keeps them and `createWorkspaceDb` inside `server/` and `tests/`.
+- `widget.*` procedures take the workspace and conversation only from the verified visitor JWT (`Authorization: Bearer`), never from input; the owner's session cookie is ignored there.
 - Server Components prefetch through oRPC's server-side client and pass data down with TanStack Query's `HydrationBoundary`.
 - Client components read with `useQuery` / `useSuspenseQuery` and write with `useMutation`, using `@orpc/tanstack-query` utilities.
 - PartyKit events update the TanStack Query cache directly.

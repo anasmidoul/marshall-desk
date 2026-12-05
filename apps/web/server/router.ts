@@ -3,7 +3,9 @@ import { ORPCError } from "@orpc/server";
 
 import { base } from "./base";
 import { requireFreshVerifiedSession, requireWorkspace } from "./middleware";
+import { conversationsRouter } from "./conversations";
 import { settingsRouter } from "./settings";
+import { widgetRouter } from "./widget/router";
 
 // User and workspace IDs come only from the session and the membership row,
 // never from input (the input schemas strip unknown keys like workspaceId).
@@ -32,7 +34,12 @@ const getWorkspace = base.dashboard.workspace.get
 
 export const router = base.router({
   onboarding: { createWorkspace },
-  dashboard: { workspace: { get: getWorkspace }, ...settingsRouter },
+  dashboard: {
+    workspace: { get: getWorkspace },
+    ...settingsRouter,
+    ...conversationsRouter,
+  },
+  widget: widgetRouter,
 });
 
 export type Router = typeof router;

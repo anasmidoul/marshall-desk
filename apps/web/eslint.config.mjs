@@ -23,6 +23,7 @@ function dbImports(serverOnly) {
                 "createWorkspaceDb",
                 "findMembershipByUserId",
                 "createWorkspaceForOwner",
+                "findPublicWidgetByKey",
               ],
               message: SERVER_ONLY_MESSAGE,
             },
@@ -97,7 +98,13 @@ const eslintConfig = defineConfig([
       ],
     },
   },
-  globalIgnores([".next/**", "out/**", "build/**", "next-env.d.ts"]),
+  globalIgnores([
+    ".next/**",
+    "out/**",
+    "build/**",
+    "next-env.d.ts",
+    "public/widget.js",
+  ]),
 ]);
 
 export default eslintConfig;

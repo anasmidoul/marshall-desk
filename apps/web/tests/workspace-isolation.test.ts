@@ -400,14 +400,22 @@ describe("scoped client surface", () => {
     const db = createWorkspaceDb(randomUUID());
     expect(Object.keys(db).sort()).toEqual([
       "allowedDomain",
+      "conversation",
+      "message",
+      "transaction",
+      "visitor",
       "workspace",
       "workspaceMember",
     ]);
+    expect(typeof db.transaction).toBe("function");
     expect(Object.isFrozen(db)).toBe(true);
     for (const delegate of [
       db.workspace,
       db.workspaceMember,
       db.allowedDomain,
+      db.visitor,
+      db.conversation,
+      db.message,
     ]) {
       expect(Object.keys(delegate).sort()).toEqual([...OPERATIONS].sort());
       expect(Object.isFrozen(delegate)).toBe(true);
@@ -428,7 +436,12 @@ describe("scoped client surface", () => {
 
   it("does not reach the raw client through any property", () => {
     const db = createWorkspaceDb(randomUUID());
-    const reachable = db as unknown as Record<string, Record<string, unknown>>;
+    const { transaction, ...delegates } = db;
+    expect(typeof transaction).toBe("function");
+    const reachable = delegates as unknown as Record<
+      string,
+      Record<string, unknown>
+    >;
     for (const delegate of Object.values(reachable)) {
       for (const value of Object.values(delegate)) {
         expect(typeof value).toBe("function");
