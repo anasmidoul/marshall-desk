@@ -58,11 +58,12 @@ model Workspace {
   createdAt      DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt      DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  members        WorkspaceMember[]
-  allowedDomains AllowedDomain[]
-  visitors       Visitor[]
-  conversations  Conversation[]
-  messages       Message[]
+  members          WorkspaceMember[]
+  allowedDomains   AllowedDomain[]
+  visitors         Visitor[]
+  conversations    Conversation[]
+  messages         Message[]
+  knowledgeSources KnowledgeSource[]
 
   @@map("workspaces")
 }
@@ -195,4 +196,46 @@ model Message {
 
   @@index([conversationId, createdAt])
   @@map("messages")
+}
+
+enum KnowledgeSourceType {
+  file
+  text
+
+  @@map("knowledge_source_type")
+}
+
+enum KnowledgeSourceStatus {
+  processing
+  ready
+  failed
+
+  @@map("knowledge_source_status")
+}
+
+/// Something the agent answers from: an uploaded file (PDF, Markdown, TXT) or a text source
+/// (title + text). Its content lives in the private `uploads` bucket at `objectKey`
+/// (`knowledge/<workspaceId>/<uuid>.<ext>`; text sources as `.txt`).
+model KnowledgeSource {
+  id            String                @id @default(uuid(7)) @db.Uuid
+  workspaceId   String                @map("workspace_id") @db.Uuid
+  type          KnowledgeSourceType
+  /// File name for files (a new upload with the same name replaces it); the owner's title for text sources.
+  title         String
+  objectKey     String                @map("object_key")
+  /// Bytes for files, characters for text sources.
+  size          Int
+  /// SHA-256 (hex) of the content, when known; ingestion skips unchanged content.
+  contentHash   String?               @map("content_hash")
+  status        KnowledgeSourceStatus @default(processing)
+  /// Set when status is failed; shown to the owner.
+  failureReason String?               @map("failure_reason")
+  createdAt     DateTime              @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime              @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@unique([objectKey])
+  @@index([workspaceId, createdAt])
+  @@map("knowledge_sources")
 }

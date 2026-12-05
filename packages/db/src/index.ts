@@ -18,6 +18,7 @@ export { findPublicWidgetByKey, type PublicWidget } from "./widget";
 export type {
   AllowedDomain,
   Conversation,
+  KnowledgeSource,
   Message,
   Visitor,
   Workspace,
@@ -25,6 +26,8 @@ export type {
 } from "../generated/prisma/client";
 export {
   ConversationState,
+  KnowledgeSourceStatus,
+  KnowledgeSourceType,
   MessageSender,
   SystemEvent,
   WidgetColor,

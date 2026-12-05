@@ -12,7 +12,7 @@ import type { InitialContext } from "./context";
 import { rejectUnsafeRequest } from "./request-guard";
 import { envPublisher } from "./realtime/publish";
 import { router } from "./router";
-import { avatarStorage } from "./storage";
+import { avatarStorage, knowledgeStorage } from "./storage";
 
 const statuses = { ...COMMON_ERROR_STATUS_MAP, ...errorStatusMap };
 
@@ -34,6 +34,7 @@ function contextFor(request: Request): InitialContext {
   return {
     getSession: getServerSession,
     storage: avatarStorage,
+    knowledgeStorage,
     publisher: envPublisher,
     // Realtime publishes run after the response, within the route's maxDuration.
     defer: (task) => after(task),

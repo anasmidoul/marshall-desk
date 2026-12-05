@@ -31,6 +31,7 @@ async function PrefetchedWidgetSettings() {
   await Promise.all([
     queryClient.prefetchQuery(orpc.dashboard.workspace.get.queryOptions()),
     queryClient.prefetchQuery(orpc.dashboard.settings.get.queryOptions()),
+    queryClient.prefetchQuery(orpc.dashboard.knowledge.list.queryOptions()),
   ]);
 
   return (
