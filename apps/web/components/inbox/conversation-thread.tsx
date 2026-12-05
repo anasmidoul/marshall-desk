@@ -7,6 +7,7 @@ import {
 } from "lucide-react";
 import { Streamdown } from "streamdown";
 
+import { TypingDots } from "@/components/ui/typing-dots";
 import { useAgent } from "@/components/inbox/agent-context";
 import {
   AgentAvatar,
@@ -185,15 +186,7 @@ function TypingIndicator({ conversation }: { conversation: Conversation }) {
       <MessageContent>
         <Bubble variant="muted">
           <BubbleContent>
-            <span className="flex h-5 items-center gap-1" aria-hidden>
-              {[0, 160, 320].map((delay) => (
-                <span
-                  key={delay}
-                  className="size-1.5 animate-bounce rounded-full bg-muted-foreground motion-reduce:animate-none"
-                  style={{ animationDelay: `${delay}ms` }}
-                />
-              ))}
-            </span>
+            <TypingDots className="text-muted-foreground" />
             <span className="sr-only">
               {conversation.visitor.label} is typing
             </span>

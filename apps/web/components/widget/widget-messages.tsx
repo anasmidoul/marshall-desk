@@ -5,6 +5,13 @@ import { useMemo } from "react";
 import { Streamdown } from "streamdown";
 
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { Bubble, BubbleContent } from "@/components/ui/bubble";
+import {
+  Message,
+  MessageAvatar,
+  MessageContent,
+} from "@/components/ui/message";
+import { TypingDots } from "@/components/ui/typing-dots";
 import { generatedAvatar } from "@/lib/avatar";
 
 import {
@@ -111,19 +118,28 @@ export function WidgetConversationMessage({
 }
 
 /** "Tess is typing…" under the conversation: three dots, still under reduced motion. */
+/**
+ * The owner is typing: a reply bubble with three pulsing dots beside their
+ * avatar, like a message about to arrive. The name is for screen readers.
+ */
 export function WidgetTypingIndicator({ name }: { name: string }) {
+  const avatar = useMemo(() => generatedAvatar(`owner:${name}`), [name]);
   return (
-    <p className="flex items-center gap-2 px-1 text-xs text-muted-foreground">
-      <span className="flex h-4 items-center gap-1" aria-hidden>
-        {[0, 160, 320].map((delay) => (
-          <span
-            key={delay}
-            className="size-1.5 animate-bounce rounded-full bg-muted-foreground motion-reduce:animate-none"
-            style={{ animationDelay: `${delay}ms` }}
-          />
-        ))}
-      </span>
-      {name} is typing…
-    </p>
+    <Message role="status" aria-live="polite">
+      <MessageAvatar>
+        <Avatar>
+          <AvatarImage src={avatar} alt="" />
+          <AvatarFallback />
+        </Avatar>
+      </MessageAvatar>
+      <MessageContent className="min-w-0">
+        <Bubble variant="widget-reply">
+          <BubbleContent className="text-muted-foreground">
+            <TypingDots />
+            <span className="sr-only">{name} is typing</span>
+          </BubbleContent>
+        </Bubble>
+      </MessageContent>
+    </Message>
   );
 }
