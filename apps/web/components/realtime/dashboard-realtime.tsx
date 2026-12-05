@@ -6,7 +6,7 @@ import {
   type ConversationActivityEvent,
   type WorkspaceRoomEvent,
 } from "@marshal-desk/shared";
-import { useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { usePathname, useRouter } from "next/navigation";
 import {
   createContext,
@@ -24,6 +24,7 @@ import { visitorLabel } from "@/components/inbox/model";
 import {
   applyActivityToList,
   entersWaiting,
+  isNewerMessage,
 } from "@/components/realtime/inbox-cache";
 import { TypingStore } from "@/components/realtime/typing-store";
 import { useOwnerRoom } from "@/components/realtime/use-owner-room";
@@ -34,6 +35,8 @@ import { orpc } from "@/lib/orpc/client";
 import type { RoomStatus } from "@/lib/realtime/use-room";
 
 const INBOX_PATH = "/dashboard/inbox";
+/** Visitor messages read live are marked read on the server after this. */
+const LIVE_READ_DEBOUNCE_MS = 1_000;
 
 type DashboardRealtime = {
   /** The workspace room's connection. */
@@ -119,6 +122,35 @@ export function DashboardRealtimeProvider({
 
   useEffect(() => () => typing.clear(), [typing]);
 
+  // Visitor messages that arrive in the conversation the owner is reading
+  // (focused inbox) never show as unread locally; tell the server too, or
+  // they come back unread on the next refetch.
+  const { mutate: markRead } = useMutation(
+    orpc.dashboard.conversations.markRead.mutationOptions(),
+  );
+  const liveRead = useRef(new Map<string, number>());
+  const markReadSoon = useCallback(
+    (id: string) => {
+      const timers = liveRead.current;
+      window.clearTimeout(timers.get(id));
+      timers.set(
+        id,
+        window.setTimeout(() => {
+          timers.delete(id);
+          markRead({ id });
+        }, LIVE_READ_DEBOUNCE_MS),
+      );
+    },
+    [markRead],
+  );
+  useEffect(() => {
+    const timers = liveRead.current;
+    return () => {
+      for (const timer of timers.values()) window.clearTimeout(timer);
+      timers.clear();
+    };
+  }, []);
+
   const notifyWaiting = useCallback(
     async (event: ConversationActivityEvent, summary?: ConversationSummary) => {
       let label = summary && visitorLabel(summary.visitor);
@@ -152,13 +184,31 @@ export function DashboardRealtimeProvider({
       const list = queryClient.getQueryData(listKey);
       const summary = list?.find((c) => c.id === event.conversationId);
       const focused = tabFocused();
+      const open = focused && onInbox.current ? openConversation.current : null;
+      const visitorWrote =
+        event.latestMessage.sender === "visitor" &&
+        (summary
+          ? isNewerMessage(summary.latestMessage, event.latestMessage)
+          : true);
 
       if (event.latestMessage.sender === "visitor") {
         typing.set(event.conversationId, false);
       }
+      if (visitorWrote && event.conversationId === open) {
+        markReadSoon(event.conversationId);
+      }
+      // A cached history of a conversation that isn't open is now behind:
+      // mark it stale, so switching back to it refetches. The open one is
+      // patched by its own room.
+      if (event.conversationId !== openConversation.current) {
+        void queryClient.invalidateQueries({
+          queryKey: orpc.dashboard.conversations.get.queryKey({
+            input: { id: event.conversationId },
+          }),
+          refetchType: "none",
+        });
+      }
       if (list) {
-        const open =
-          focused && onInbox.current ? openConversation.current : null;
         const result = applyActivityToList(list, event, open);
         if (result.refetch) {
           void queryClient.invalidateQueries({ queryKey: listKey });
@@ -171,9 +221,6 @@ export function DashboardRealtimeProvider({
       }
 
       const waiting = entersWaiting(event, summary?.state);
-      const visitorWrote =
-        event.latestMessage.sender === "visitor" &&
-        summary?.latestMessage?.id !== event.latestMessage.id;
       if (!waiting && !(visitorWrote && !focused)) return;
 
       void playChime();
@@ -186,7 +233,7 @@ export function DashboardRealtimeProvider({
         void notifyWaiting(event, summary);
       }
     },
-    [queryClient, typing, notifyWaiting],
+    [queryClient, typing, notifyWaiting, markReadSoon],
   );
 
   const onEvent = useCallback(
@@ -199,8 +246,9 @@ export function DashboardRealtimeProvider({
     [onActivity, typing],
   );
 
-  const onReconnect = useCallback(() => {
-    // Events may have been missed: resync the inbox from Postgres.
+  const onOpen = useCallback(() => {
+    // Events may have been missed (before the first open too): resync the
+    // inbox from Postgres.
     typing.clear();
     void queryClient.invalidateQueries({
       queryKey: orpc.dashboard.conversations.key(),
@@ -210,7 +258,7 @@ export function DashboardRealtimeProvider({
   const { status } = useOwnerRoom({
     schema: workspaceRoomEventSchema,
     onEvent,
-    onReconnect,
+    onOpen,
   });
 
   const setOpenConversation = useCallback((id: string | null) => {

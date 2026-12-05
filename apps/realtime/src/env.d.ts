@@ -4,7 +4,10 @@ declare namespace Cloudflare {
   interface Env {
     Conversation: DurableObjectNamespace<import("./index").Conversation>;
     Workspace: DurableObjectNamespace<import("./index").Workspace>;
-    /** The Next.js app's origin; the only `Origin` accepted on upgrades. */
+    /**
+     * Secret: the `Origin`s accepted on upgrades, one origin or a
+     * comma-separated list (the Next.js app, plus a preview domain).
+     */
     APP_ORIGIN: string;
     /** Secret: verifies visitor JWTs (shared with Next.js). */
     VISITOR_JWT_SECRET: string;

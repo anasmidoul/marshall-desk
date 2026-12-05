@@ -44,7 +44,7 @@ _Avoid_: Quick replies, prompts, chips, badges
 
 **Autosave**:
 How widget settings are kept: each change is saved on its own shortly after the owner makes it, with no Save button.
-_Avoid_: Draft, publish
+_Avoid_: Draft
 
 ## Conversations
 
@@ -83,7 +83,7 @@ The live channel for one conversation, joined by its visitor's widget and by the
 _Avoid_: Thread room, chat room
 
 **Room ticket**:
-A short-lived pass that lets the owner join one of their workspace's rooms.
+A short-lived pass that lets the owner join one of their workspace's rooms. Always "room ticket", never "ticket" alone (that word is avoided for conversations).
 _Avoid_: Owner token, session token
 
 ## AI agent

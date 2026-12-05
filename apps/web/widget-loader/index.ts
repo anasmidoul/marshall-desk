@@ -146,19 +146,29 @@ function createWidget(origin: string, widgetKey: string) {
   const postFocus = () =>
     post({ ns: MESSAGE_NAMESPACE, type: "hostFocus", focused });
 
+  // The badge is a "(N) " prefix on the page's *current* title: a single-page
+  // app may retitle itself meanwhile, so the prefix is added to and stripped
+  // from whatever the title is now, never restored from a saved copy.
   let unread = 0;
-  let originalTitle: string | null = null;
+  let badged = false;
+  const stripBadge = (title: string) => title.replace(/^\(\d+\) /, "");
+  const setTitle = (title: string) => {
+    if (document.title !== title) document.title = title;
+  };
   const showUnread = () => {
     if (unread > 0 && !focused) {
-      originalTitle ??= document.title;
-      document.title = `(${unread}) ${originalTitle}`;
-    } else if (originalTitle !== null) {
-      document.title = originalTitle;
-      originalTitle = null;
+      setTitle(
+        `(${unread}) ${badged ? stripBadge(document.title) : document.title}`,
+      );
+      badged = true;
+    } else if (badged) {
+      setTitle(stripBadge(document.title));
+      badged = false;
     }
   };
 
-  const syncFocus = () => {
+  /** `always`: answer with hostFocus even when nothing changed. */
+  const syncFocus = (always = false) => {
     // Moving focus into the iframe blurs this window first: read hasFocus()
     // once focus has settled.
     setTimeout(() => {
@@ -167,12 +177,13 @@ function createWidget(origin: string, widgetKey: string) {
       focused = now;
       if (focused) unread = 0;
       showUnread();
-      if (changed) postFocus();
+      if (changed || always) postFocus();
     }, 0);
   };
-  window.addEventListener("focus", syncFocus);
-  window.addEventListener("blur", syncFocus);
-  document.addEventListener("visibilitychange", syncFocus);
+  const onHostFocusEvent = () => syncFocus();
+  window.addEventListener("focus", onHostFocusEvent);
+  window.addEventListener("blur", onHostFocusEvent);
+  document.addEventListener("visibilitychange", onHostFocusEvent);
 
   window.addEventListener("message", (event) => {
     if (event.origin !== origin || event.source !== iframe.contentWindow) {
@@ -195,6 +206,9 @@ function createWidget(origin: string, widgetKey: string) {
         // Counted only while the tab is unfocused; refocusing clears it.
         unread = focused ? 0 : message.count;
         showUnread();
+        break;
+      case "focusChanged":
+        syncFocus(true);
         break;
     }
   });

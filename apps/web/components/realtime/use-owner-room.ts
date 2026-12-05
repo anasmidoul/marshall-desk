@@ -16,7 +16,8 @@ type OwnerRoomOptions<Schema extends z.ZodType> = {
   conversationId?: string | null;
   schema: Schema;
   onEvent: (event: z.infer<Schema>) => void;
-  onReconnect?: () => void;
+  /** Every open, the first included: resync from Postgres. */
+  onOpen?: () => void;
 };
 
 /**
@@ -28,7 +29,7 @@ export function useOwnerRoom<Schema extends z.ZodType>({
   conversationId,
   schema,
   onEvent,
-  onReconnect,
+  onOpen,
 }: OwnerRoomOptions<Schema>) {
   const input =
     conversationId === null
@@ -71,6 +72,6 @@ export function useOwnerRoom<Schema extends z.ZodType>({
     getToken,
     schema,
     onEvent,
-    onReconnect,
+    onOpen,
   });
 }

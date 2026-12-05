@@ -10,10 +10,13 @@
  * closes expired sockets (partyserver also writes its own `__ps_name` record).
  *
  * Connecting: the Worker checks every WebSocket upgrade before it reaches a
- * room (authorize.ts): room-name shape, `Origin` equal to APP_ORIGIN, and a
- * `token` query parameter that is either an owner room ticket (both room
- * kinds of its workspace) or a visitor JWT (only its own conversation room).
- * Inbound `x-md-*` headers are stripped; the verified role, subject and
+ * room (authorize.ts): room-name shape, `Origin` in APP_ORIGIN (one origin
+ * or a comma-separated list), and a `token` query parameter that is either an
+ * owner room ticket (a workspace ticket for its Workspace room, a
+ * conversation ticket for that one Conversation room) or a visitor JWT (only
+ * its own conversation room). The client's `_pk` connection ID is replaced
+ * with a random one. Inbound `x-md-*` and `x-partykit-*` headers are
+ * stripped; the verified role, subject and
  * session expiry are forwarded as `x-md-role`/`x-md-sub`/`x-md-exp` and kept
  * as connection state, which survives hibernation. An alarm closes sockets
  * whose session expired with code 4401; clients reconnect with a fresh token.
@@ -27,7 +30,13 @@
  * all browser messages in workspace rooms. The role comes from the
  * connection's verified state, never from the message. Typing is broadcast to
  * the conversation room except the sender; visitor typing is also relayed to
- * the workspace room for the inbox's "visitor is typing…" indicator.
+ * the workspace room for the inbox's "visitor is typing…" indicator. Per
+ * connection, repeats within 1 s and anything beyond 2 events a second are
+ * dropped (typing-gate.ts).
+ *
+ * Errors: partyserver sends `err.stack` to the client when a room hook
+ * throws, so every hook catches its own errors, logs one line without URLs
+ * or tokens, and answers with a plain 500 or closes the socket with 1011.
  *
  * Typing relay mechanism: Durable Object RPC. The Conversation room calls
  * `Workspace.relayTyping(event)` on a stub from `getServerByName`. RPC never
@@ -61,20 +70,25 @@ import {
   SESSION_EXPIRED_CLOSE_CODE,
   type SocketIdentity,
 } from "./authorize";
+import { TypingGate } from "./typing-gate";
 
 /** Frankfurt area; used everywhere a room stub is created. */
 const LOCATION_HINT = "weur" satisfies DurableObjectLocationHint;
 
-/** Repeats of the same typing value within this window are not relayed. */
-const TYPING_REPEAT_WINDOW_MS = 1000;
-
 type RoomConnection = Connection<SocketIdentity>;
+
+/** One log line: the error's name and message, never a URL or token. */
+function logError(where: string, error: unknown) {
+  const detail =
+    error instanceof Error ? `${error.name}: ${error.message}` : "unknown";
+  console.error(`${where} failed (${detail})`);
+}
 
 abstract class Room extends Server<Env> {
   protected abstract readonly roomClass: RoomClassName;
 
-  /** Last relayed typing value per connection; in memory, best effort. */
-  #lastTyping = new Map<string, { typing: boolean; at: number }>();
+  /** Typing dedupe and rate cap per connection; in memory, best effort. */
+  #typingGate = new TypingGate();
 
   protected get room(): ParsedRoom {
     const room = parseRoomName(this.roomClass, this.name);
@@ -86,6 +100,19 @@ abstract class Room extends Server<Env> {
     connection: Connection,
     ctx: ConnectionContext,
   ): Promise<void> {
+    try {
+      await this.#accept(connection, ctx);
+    } catch (error) {
+      logError(`${this.roomClass} onConnect`, error);
+      try {
+        connection.close(1011, "internal error");
+      } catch {
+        // Already closed.
+      }
+    }
+  }
+
+  async #accept(connection: Connection, ctx: ConnectionContext) {
     const identity = readIdentityHeaders(ctx.request.headers);
     // The Worker already checked all of this; refuse anything it didn't vouch for.
     if (
@@ -104,7 +131,7 @@ abstract class Room extends Server<Env> {
   }
 
   override onClose(connection: Connection): void {
-    this.#lastTyping.delete(connection.id);
+    this.#typingGate.forget(connection.id);
   }
 
   override async onAlarm(): Promise<void> {
@@ -123,6 +150,15 @@ abstract class Room extends Server<Env> {
   }
 
   override async onRequest(request: Request): Promise<Response> {
+    try {
+      return await this.#publish(request);
+    } catch (error) {
+      logError(`${this.roomClass} onRequest`, error);
+      return new Response("Internal error", { status: 500 });
+    }
+  }
+
+  async #publish(request: Request): Promise<Response> {
     if (request.method !== "POST") {
       return new Response("Method not allowed", { status: 405 });
     }
@@ -145,19 +181,9 @@ abstract class Room extends Server<Env> {
     return true;
   }
 
-  /** True when this typing value repeats the last one within the window. */
-  protected isTypingRepeat(connectionId: string, typing: boolean): boolean {
-    const now = Date.now();
-    const last = this.#lastTyping.get(connectionId);
-    if (
-      last &&
-      last.typing === typing &&
-      now - last.at < TYPING_REPEAT_WINDOW_MS
-    ) {
-      return true;
-    }
-    this.#lastTyping.set(connectionId, { typing, at: now });
-    return false;
+  /** True when this typing event should be relayed (dedupe and rate cap). */
+  protected allowTyping(connectionId: string, typing: boolean): boolean {
+    return this.#typingGate.allow(connectionId, typing);
   }
 
   async #scheduleExpiry(atMs: number): Promise<void> {
@@ -176,13 +202,20 @@ export class Conversation extends Room {
     connection: Connection,
     message: WSMessage,
   ): Promise<void> {
-    const conn = connection as RoomConnection;
+    try {
+      await this.#relayTyping(connection as RoomConnection, message);
+    } catch (error) {
+      logError("Conversation onMessage", error);
+    }
+  }
+
+  async #relayTyping(conn: RoomConnection, message: WSMessage) {
     if (this.closeIfExpired(conn)) return;
     const role = conn.state?.role;
     if (!role) return;
 
     const typing = parseClientMessage(message);
-    if (!typing || this.isTypingRepeat(conn.id, typing.typing)) return;
+    if (!typing || !this.allowTyping(conn.id, typing.typing)) return;
 
     const { wid, cid } = this.room;
     if (!cid) return;
@@ -201,7 +234,7 @@ export class Conversation extends Room {
         });
         await workspace.relayTyping(event);
       } catch (error) {
-        console.error("Typing relay to workspace room failed", error);
+        logError("Typing relay to workspace room", error);
       }
     }
   }
@@ -220,7 +253,11 @@ export class Workspace extends Room {
 
   /** Owner sockets here only receive; their messages are ignored. */
   override onMessage(connection: Connection): void {
-    this.closeIfExpired(connection as RoomConnection);
+    try {
+      this.closeIfExpired(connection as RoomConnection);
+    } catch (error) {
+      logError("Workspace onMessage", error);
+    }
   }
 }
 
@@ -255,7 +292,7 @@ export default {
       });
       return response ?? new Response("Not found", { status: 404 });
     } catch (error) {
-      console.error("Realtime request failed", error);
+      logError("Realtime request", error);
       return new Response("Internal error", { status: 500 });
     }
   },

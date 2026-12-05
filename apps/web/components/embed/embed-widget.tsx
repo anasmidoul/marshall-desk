@@ -126,14 +126,11 @@ export function EmbedWidget({ widgetKey, referrerOrigin }: EmbedWidgetProps) {
 
   // Replies that arrive while the host tab is unfocused chime and count as
   // unread ("(N) title" on the host page, kept by the loader). The loader
-  // reports the host's focus; opening the panel, or refocusing the host with
-  // the panel open, reads them.
+  // reports the host's focus; opening the panel or refocusing the host
+  // resets the count (the loader clears its title on refocus too, so both
+  // sides agree).
   const [unread, setUnread] = useState(0);
   const hostFocused = useRef(true);
-  const openRef = useRef(false);
-  useEffect(() => {
-    openRef.current = open;
-  });
 
   // Tell the loader where to sit, and follow its viewport and focus reports.
   useEffect(() => {
@@ -145,12 +142,22 @@ export function EmbedWidget({ widgetKey, referrerOrigin }: EmbedWidgetProps) {
           break;
         case "hostFocus":
           hostFocused.current = message.focused;
-          if (message.focused && openRef.current) setUnread(0);
+          if (message.focused) setUnread(0);
           break;
       }
     });
     postToHost(host, { type: "ready", position: config.position });
-    return stop;
+    // Focus inside the iframe hides the host's focus changes from the
+    // loader (switching to another app blurs only this window): report ours
+    // so the loader re-reads the host's focus.
+    const focusChanged = () => postToHost(host, { type: "focusChanged" });
+    window.addEventListener("focus", focusChanged);
+    window.addEventListener("blur", focusChanged);
+    return () => {
+      stop();
+      window.removeEventListener("focus", focusChanged);
+      window.removeEventListener("blur", focusChanged);
+    };
   }, [host, config.position]);
 
   // Opened on its own (no loader): the iframe's document is the host.
@@ -159,7 +166,7 @@ export function EmbedWidget({ widgetKey, referrerOrigin }: EmbedWidgetProps) {
     const sync = () => {
       hostFocused.current =
         document.visibilityState === "visible" && document.hasFocus();
-      if (hostFocused.current && openRef.current) setUnread(0);
+      if (hostFocused.current) setUnread(0);
     };
     sync();
     window.addEventListener("focus", sync);

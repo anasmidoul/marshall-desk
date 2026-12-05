@@ -32,26 +32,30 @@ const realtimeHostSchema = z
       "NEXT_PUBLIC_REALTIME_HOST must be host[:port] without a scheme, such as realtime.example.com or localhost:8787.",
   });
 
-let realtimeHost: string | undefined;
+// Undefined until first read; null when unset or invalid.
+let realtimeHost: string | null | undefined;
 
 export const publicEnv = {
   /** The app's origin without a trailing slash, e.g. https://app.example.com. */
   appUrl: appUrl.data,
   /**
-   * The realtime Worker's host (read on first use, so pages without realtime
-   * don't need it).
+   * The realtime Worker's host, or null when NEXT_PUBLIC_REALTIME_HOST is
+   * unset or invalid (realtime is then off, with one console warning). Read
+   * on first use, so pages without realtime don't need it.
    */
-  get realtimeHost(): string {
+  get realtimeHost(): string | null {
     if (realtimeHost !== undefined) return realtimeHost;
     const parsed = realtimeHostSchema.safeParse(
       process.env.NEXT_PUBLIC_REALTIME_HOST,
     );
-    if (!parsed.success) {
-      throw new Error(
-        `Invalid public environment:\n${z.prettifyError(parsed.error)}`,
+    if (parsed.success) {
+      realtimeHost = parsed.data;
+    } else {
+      realtimeHost = null;
+      console.warn(
+        `Realtime is off: ${z.prettifyError(parsed.error).replace(/\n/g, " ")}`,
       );
     }
-    realtimeHost = parsed.data;
     return realtimeHost;
   },
 };

@@ -24,6 +24,7 @@ import {
 
 /** The Worker's non-binding configuration (vars and secrets). */
 export interface RealtimeConfig {
+  /** Allowed `Origin`s of upgrades: one origin or a comma-separated list. */
   APP_ORIGIN: string;
   VISITOR_JWT_SECRET: string;
   REALTIME_TICKET_SECRET: string;
@@ -50,9 +51,14 @@ export interface SocketIdentity {
 export const SESSION_EXPIRED_CLOSE_CODE = 4401;
 
 /** Upper bound on how far `sexp` may lie beyond the ticket's `exp`. */
-const MAX_SESSION_BEYOND_TICKET_SECONDS = 60 * 60;
+export const MAX_SESSION_BEYOND_TICKET_SECONDS = 10 * 60;
 
-const IDENTITY_HEADER_PREFIX = "x-md-";
+/**
+ * Inbound headers removed before a request reaches a room: `x-md-*` (the
+ * identity this Worker forwards) and `x-partykit-*` (partyserver reads
+ * `x-partykit-props` into `this.props`, among others).
+ */
+const STRIPPED_HEADER_PREFIXES = ["x-md-", "x-partykit-"];
 export const IDENTITY_HEADERS = {
   role: "x-md-role",
   sub: "x-md-sub",
@@ -65,17 +71,24 @@ const isNonEmptyString = (value: unknown): value is string =>
   typeof value === "string" && value.length > 0;
 
 function readOwnerTicketClaims(payload: Record<string, unknown>) {
-  const { sub, wid, role, exp, sexp } = payload;
+  const { sub, wid, cid, role, exp, sexp } = payload;
   if (
     !isNonEmptyString(sub) ||
     !isNonEmptyString(wid) ||
+    (cid !== undefined && !isNonEmptyString(cid)) ||
     role !== "owner" ||
     !Number.isInteger(exp) ||
     !Number.isInteger(sexp)
   ) {
     return null;
   }
-  return { sub, wid, exp: exp as number, sexp: sexp as number };
+  return {
+    sub,
+    wid,
+    cid: cid as string | undefined,
+    exp: exp as number,
+    sexp: sexp as number,
+  };
 }
 
 function readVisitorClaims(payload: Record<string, unknown>) {
@@ -92,19 +105,23 @@ function readVisitorClaims(payload: Record<string, unknown>) {
   return { sub, wid, cid, scope: scope as unknown[], exp: exp as number };
 }
 
-type Result<T> =
+export type Result<T> =
   { ok: true; value: T } | { ok: false; status: number; reason: string };
 
 const fail = (status: number, reason: string) =>
   ({ ok: false, status, reason }) as const;
 
-/** Removes every `x-md-*` header so callers can't forge an identity. */
+/**
+ * Removes every `x-md-*` and `x-partykit-*` header so callers can't forge an
+ * identity or partyserver's room props.
+ */
 export function stripIdentityHeaders(headers: Headers): Headers {
   const clean = new Headers(headers);
   const names: string[] = [];
   clean.forEach((_value, name) => names.push(name));
   for (const name of names) {
-    if (name.toLowerCase().startsWith(IDENTITY_HEADER_PREFIX)) {
+    const lower = name.toLowerCase();
+    if (STRIPPED_HEADER_PREFIXES.some((prefix) => lower.startsWith(prefix))) {
       clean.delete(name);
     }
   }
@@ -113,10 +130,26 @@ export function stripIdentityHeaders(headers: Headers): Headers {
 
 function normalizeOrigin(value: string): string | null {
   try {
-    return new URL(value).origin;
+    const { origin } = new URL(value);
+    return origin === "null" ? null : origin;
   } catch {
     return null;
   }
+}
+
+/**
+ * The allowed origins from APP_ORIGIN: one origin or a comma-separated list
+ * (production plus a preview domain, for example). Entries that aren't
+ * absolute URLs are ignored.
+ */
+export function parseAllowedOrigins(value: string | undefined): Set<string> {
+  const origins = new Set<string>();
+  for (const entry of (value ?? "").split(",")) {
+    const trimmed = entry.trim();
+    const origin = trimmed ? normalizeOrigin(trimmed) : null;
+    if (origin) origins.add(origin);
+  }
+  return origins;
 }
 
 function secretKey(secret: string): Uint8Array {
@@ -161,8 +194,16 @@ export async function verifyRoomToken(
     }
     const claims = readOwnerTicketClaims(payload);
     if (!claims) return fail(401, "invalid ticket claims");
-    const { sub, wid, exp, sexp } = claims;
+    const { sub, wid, cid, exp, sexp } = claims;
     if (wid !== room.wid) return fail(401, "ticket for another workspace");
+    // Workspace tickets (no cid) open only the Workspace room; conversation
+    // tickets only their own Conversation room.
+    if (room.className === "Workspace" && cid !== undefined) {
+      return fail(401, "conversation ticket on a workspace room");
+    }
+    if (room.className === "Conversation" && cid !== room.cid) {
+      return fail(401, "ticket for another conversation");
+    }
     if (sexp <= nowSeconds || sexp > exp + MAX_SESSION_BEYOND_TICKET_SECONDS) {
       return fail(401, "invalid session expiry");
     }
@@ -218,11 +259,8 @@ export async function authorizeConnect(
     const room = parseRoomName(lobby.className, lobby.name);
     if (!room) return new Response("Invalid room", { status: 400 });
 
-    const expectedOrigin = config.APP_ORIGIN
-      ? normalizeOrigin(config.APP_ORIGIN)
-      : null;
     const origin = req.headers.get("Origin");
-    if (!expectedOrigin || origin !== expectedOrigin) {
+    if (!origin || !parseAllowedOrigins(config.APP_ORIGIN).has(origin)) {
       return new Response("Forbidden origin", { status: 403 });
     }
 
@@ -246,6 +284,9 @@ export async function authorizeConnect(
     // Keep the token out of the room: partyserver stores the upgrade URL in
     // the socket attachment.
     url.searchParams.delete("token");
+    // partyserver takes the connection ID from `_pk`; never let the client
+    // choose it.
+    url.searchParams.set("_pk", crypto.randomUUID());
     return new Request(url.toString(), { method: req.method, headers });
   } catch {
     return new Response("Unauthorized", { status: 401 });

@@ -5,6 +5,7 @@ import type {
 import type {
   ConversationActivityEvent,
   ConversationMessage,
+  ConversationState,
 } from "@marshal-desk/shared";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -14,7 +15,13 @@ import {
   applyState,
   entersWaiting,
   insertMessage,
+  isNewerMessage,
 } from "@/components/realtime/inbox-cache";
+import {
+  isStaleStateEvent,
+  mergeConversation,
+  type ConversationData,
+} from "@/components/embed/use-live-conversation";
 import { TypingStore } from "@/components/realtime/typing-store";
 import { badgedTitle } from "@/lib/notifications/tab-badge";
 
@@ -144,6 +151,56 @@ describe("applyState", () => {
       applyState(closed, "human", "2026-12-01T12:00:00.000Z").closedAt,
     ).toBe(null);
   });
+
+  it("ignores a state older than the entry's last activity", () => {
+    const current = summary(A, {
+      state: "closed",
+      lastActivityAt: "2026-12-01T11:00:00.000Z",
+    });
+    expect(applyState(current, "human", "2026-12-01T10:30:00.000Z")).toBe(
+      current,
+    );
+    // Same instant: the event is as recent as the entry.
+    expect(applyState(current, "human", "2026-12-01T11:00:00.000Z").state).toBe(
+      "human",
+    );
+  });
+
+  it("checks against an explicit asOf, or not at all with null", () => {
+    // A detail whose own lastActivityAt moved to a message 1 ms later.
+    const detail = summary(A, {
+      state: "waiting",
+      lastActivityAt: "2026-12-01T11:00:00.001Z",
+    });
+    const at = "2026-12-01T11:00:00.000Z";
+    expect(applyState(detail, "human", at).state).toBe("waiting");
+    expect(applyState(detail, "human", at, at).state).toBe("human");
+    expect(applyState(detail, "human", at, null).state).toBe("human");
+  });
+});
+
+describe("isNewerMessage", () => {
+  const latest = message("m5", "2026-12-01T10:05:00.000Z");
+
+  it("compares by createdAt, not id", () => {
+    expect(
+      isNewerMessage(latest, message("m1", "2026-12-01T10:06:00.000Z")),
+    ).toBe(true);
+    expect(
+      isNewerMessage(latest, message("m9", "2026-12-01T10:04:00.000Z")),
+    ).toBe(false);
+    expect(isNewerMessage(latest, latest)).toBe(false);
+    expect(isNewerMessage(null, latest)).toBe(true);
+  });
+
+  it("never counts system lines", () => {
+    expect(
+      isNewerMessage(
+        latest,
+        message("s1", "2026-12-01T10:09:00.000Z", { sender: "system" }),
+      ),
+    ).toBe(false);
+  });
 });
 
 describe("applyActivityToList", () => {
@@ -191,6 +248,52 @@ describe("applyActivityToList", () => {
     expect(twice[0]!.messageCount).toBe(2);
   });
 
+  it("ignores an older activity that arrives late (state and preview)", () => {
+    const newer = applyActivityToList(
+      list,
+      activity({
+        state: "closed",
+        lastActivityAt: "2026-12-01T10:10:00.000Z",
+        latestMessage: message("m3", "2026-12-01T10:10:00.000Z", {
+          sender: "owner",
+        }),
+      }),
+      null,
+    ).list;
+    const late = applyActivityToList(
+      newer,
+      activity({ state: "waiting" }),
+      null,
+    );
+    expect(late.refetch).toBe(false);
+    expect(late.list).toBe(newer);
+    expect(late.list[0]).toMatchObject({
+      state: "closed",
+      lastActivityAt: "2026-12-01T10:10:00.000Z",
+      messageCount: 2,
+    });
+    expect(late.list[0]!.latestMessage?.id).toBe("m3");
+  });
+
+  it("orders by createdAt even when ids sort the other way", () => {
+    const current = [
+      summary(A, {
+        lastActivityAt: "2026-12-01T10:05:00.000Z",
+        latestMessage: message("zz", "2026-12-01T10:05:00.000Z"),
+      }),
+    ];
+    const older = applyActivityToList(
+      current,
+      activity({
+        lastActivityAt: "2026-12-01T10:01:00.000Z",
+        latestMessage: message("aa", "2026-12-01T10:01:00.000Z"),
+      }),
+      null,
+    ).list;
+    expect(older[0]!.latestMessage?.id).toBe("zz");
+    expect(older[0]!.messageCount).toBe(1);
+  });
+
   it("asks for a refetch for a new or unknown conversation", () => {
     expect(
       applyActivityToList(list, activity({ created: true }), null),
@@ -202,6 +305,53 @@ describe("applyActivityToList", () => {
         null,
       ).refetch,
     ).toBe(true);
+  });
+});
+
+describe("widget state ordering", () => {
+  const data = (
+    state: ConversationState,
+    createdAt: string,
+  ): ConversationData => ({
+    conversation: { id: A, state },
+    messages: [message(`m-${createdAt}`, createdAt)],
+  });
+
+  it("ignores a state event older than one already applied", () => {
+    const applied = {
+      state: "closed" as const,
+      updatedAt: "2026-12-01T11:00:00.000Z",
+    };
+    expect(isStaleStateEvent(applied, "2026-12-01T10:00:00.000Z")).toBe(true);
+    expect(isStaleStateEvent(applied, "2026-12-01T11:00:00.000Z")).toBe(false);
+    expect(isStaleStateEvent(undefined, "2026-12-01T10:00:00.000Z")).toBe(
+      false,
+    );
+  });
+
+  it("keeps a newer event state over an older response", () => {
+    const current = data("human", "2026-12-01T10:00:00.000Z");
+    // The response's newest message predates the state change.
+    const fresh = data("agent", "2026-12-01T10:30:00.000Z");
+    const merged = mergeConversation(current, fresh, {
+      state: "human",
+      updatedAt: "2026-12-01T11:00:00.000Z",
+    });
+    expect(merged.conversation?.state).toBe("human");
+    expect(merged.messages.map((m) => m.id)).toEqual([
+      "m-2026-12-01T10:00:00.000Z",
+      "m-2026-12-01T10:30:00.000Z",
+    ]);
+  });
+
+  it("takes the response's state when it is as new as the event", () => {
+    const current = data("human", "2026-12-01T10:00:00.000Z");
+    const fresh = data("closed", "2026-12-01T11:00:00.000Z");
+    const merged = mergeConversation(current, fresh, {
+      state: "human",
+      updatedAt: "2026-12-01T11:00:00.000Z",
+    });
+    expect(merged.conversation?.state).toBe("closed");
   });
 });
 

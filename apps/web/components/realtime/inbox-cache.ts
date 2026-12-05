@@ -33,6 +33,24 @@ export function insertMessage(
 const laterIso = (a: string, b: string) =>
   Date.parse(b) > Date.parse(a) ? b : a;
 
+/**
+ * True when `message` is newer than the conversation's latest message (by
+ * createdAt, ties broken by id so the check is stable). System lines never
+ * count. Each mutation publishes from its own task, so events can arrive out
+ * of order: an older message must not replace the preview or count twice.
+ */
+export function isNewerMessage(
+  latest: ConversationMessage | null | undefined,
+  message: ConversationMessage,
+): boolean {
+  if (message.sender === "system") return false;
+  if (!latest) return true;
+  if (latest.id === message.id) return false;
+  const at = Date.parse(message.createdAt);
+  const latestAt = Date.parse(latest.createdAt);
+  return at > latestAt || (at === latestAt && message.id > latest.id);
+}
+
 /** `message.created` on the open conversation. */
 export function applyMessageToDetail(
   detail: ConversationDetail,
@@ -56,13 +74,25 @@ export function applyMessageToDetail(
   };
 }
 
-/** `conversation.state` on a detail or a list entry. */
+/**
+ * `conversation.state` on a detail or a list entry. A state older than
+ * `asOf` (by default the entry's `lastActivityAt`) is ignored: a later event
+ * or the fetched row already says where the conversation is. A detail
+ * passes its list entry's `lastActivityAt` (or null to skip the check):
+ * `applyMessageToDetail` moves the detail's own one to its newest message,
+ * which a state change writes up to a few milliseconds after its
+ * `updatedAt`.
+ */
 export function applyState<T extends ConversationSummary>(
   conversation: T,
   state: ConversationState,
   updatedAt: string,
+  asOf: string | null = conversation.lastActivityAt,
 ): T {
   if (conversation.state === state) return conversation;
+  if (asOf !== null && Date.parse(updatedAt) < Date.parse(asOf)) {
+    return conversation;
+  }
   return {
     ...conversation,
     state,
@@ -90,11 +120,15 @@ export function applyActivityToList(
   if (event.created || index === -1) return { list, refetch: true };
   const current = list[index]!;
   const { latestMessage } = event;
-  const isNew =
-    latestMessage.sender !== "system" &&
-    current.latestMessage?.id !== latestMessage.id;
+  const isNew = isNewerMessage(current.latestMessage, latestMessage);
+  // An activity older than what the list holds can't move its state back.
+  const stale =
+    Date.parse(event.lastActivityAt) < Date.parse(current.lastActivityAt);
+  if (stale && !isNew) return { list, refetch: false };
   const patched: ConversationSummary = {
-    ...applyState(current, event.state, event.lastActivityAt),
+    ...(stale
+      ? current
+      : applyState(current, event.state, event.lastActivityAt)),
     lastActivityAt: laterIso(current.lastActivityAt, event.lastActivityAt),
     latestMessage: isNew ? latestMessage : current.latestMessage,
     messageCount: current.messageCount + (isNew ? 1 : 0),

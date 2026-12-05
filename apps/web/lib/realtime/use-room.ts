@@ -9,10 +9,12 @@ import { publicEnv } from "@/lib/public-env";
 // One realtime room over partysocket (ADR 0007). The dashboard joins the
 // workspace room (inbox, notifications) and the open conversation's room; the
 // widget joins its conversation room. Postgres is the only source of truth:
-// events patch the TanStack Query cache, and every reconnect after the first
-// open calls `onReconnect` so the caller can invalidate and resync.
+// events patch the TanStack Query cache, and every open (the first one too:
+// events published before the socket joined are lost) calls `onOpen` so the
+// caller can invalidate and resync.
 
-export type RoomStatus = "connecting" | "open" | "reconnecting";
+/** "offline": realtime isn't configured (no NEXT_PUBLIC_REALTIME_HOST). */
+export type RoomStatus = "connecting" | "open" | "reconnecting" | "offline";
 
 type UseRoomOptions<Schema extends z.ZodType> = {
   party: "workspace" | "conversation";
@@ -27,8 +29,8 @@ type UseRoomOptions<Schema extends z.ZodType> = {
   /** Validates every incoming event; anything that doesn't parse is ignored. */
   schema: Schema;
   onEvent: (event: z.infer<Schema>) => void;
-  /** Called on every open after the first one: resync from Postgres. */
-  onReconnect?: () => void;
+  /** Called on every open, the first included: resync from Postgres. */
+  onOpen?: () => void;
 };
 
 export function useRealtimeRoom<Schema extends z.ZodType>({
@@ -37,27 +39,34 @@ export function useRealtimeRoom<Schema extends z.ZodType>({
   getToken,
   schema,
   onEvent,
-  onReconnect,
+  onOpen,
 }: UseRoomOptions<Schema>) {
+  const host = publicEnv.realtimeHost;
   // Status is kept per room, so joining another room starts at "connecting".
   const [state, setState] = useState<{
     room: string | null;
     status: RoomStatus;
   }>({ room, status: "connecting" });
-  const status: RoomStatus = state.room === room ? state.status : "connecting";
-  // The room that has opened at least once (a later open is a reconnect).
+  const status: RoomStatus =
+    host === null
+      ? "offline"
+      : state.room === room
+        ? state.status
+        : "connecting";
+  // The room that has opened at least once (a later close is a reconnect).
   const openedRoom = useRef<string | null>(null);
   // Latest callbacks without rebuilding the socket on every render.
-  const latest = useRef({ getToken, schema, onEvent, onReconnect });
+  const latest = useRef({ getToken, schema, onEvent, onOpen });
   useEffect(() => {
-    latest.current = { getToken, schema, onEvent, onReconnect };
+    latest.current = { getToken, schema, onEvent, onOpen };
   });
 
+  const enabled = room !== null && host !== null;
   const socket = usePartySocket({
-    host: room ? publicEnv.realtimeHost : "localhost",
+    host: enabled ? host : "localhost",
     party,
     room: room ?? "none",
-    enabled: room !== null,
+    enabled,
     query: async () => {
       try {
         return { token: await latest.current.getToken() };
@@ -69,8 +78,8 @@ export function useRealtimeRoom<Schema extends z.ZodType>({
     },
     onOpen() {
       setState({ room, status: "open" });
-      if (openedRoom.current === room) latest.current.onReconnect?.();
       openedRoom.current = room;
+      latest.current.onOpen?.();
     },
     onClose() {
       setState({

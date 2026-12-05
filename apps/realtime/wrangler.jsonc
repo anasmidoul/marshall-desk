@@ -17,9 +17,13 @@
   "migrations": [
     { "tag": "v1", "new_sqlite_classes": ["Conversation", "Workspace"] },
   ],
-  // Not set here, because they differ per environment or are secret:
-  // APP_ORIGIN (the Next.js origin; a plain variable), VISITOR_JWT_SECRET,
-  // REALTIME_TICKET_SECRET and REALTIME_PUBLISH_SECRET. Locally they come from
-  // .dev.vars (see .dev.vars.example); in production they are set on the
-  // Worker in Cloudflare (`wrangler secret put` for the secrets).
+  // Nothing else is set here: every value below differs per environment, and
+  // dashboard variables are deleted by `wrangler deploy` (it replaces vars
+  // unless keep_vars is set), so all four are Worker secrets, which survive
+  // deploys. Set each with `wrangler secret put <NAME>`:
+  // - APP_ORIGIN: the Origin(s) allowed to open sockets, one origin or a
+  //   comma-separated list, e.g. https://app.example.com,https://preview.example.com
+  // - VISITOR_JWT_SECRET, REALTIME_TICKET_SECRET, REALTIME_PUBLISH_SECRET:
+  //   the same values as in the Next.js app's environment.
+  // Locally they come from .dev.vars (see .dev.vars.example).
 }

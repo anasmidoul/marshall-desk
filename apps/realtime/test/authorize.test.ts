@@ -12,9 +12,12 @@ import {
   authorizeConnect,
   authorizePublish,
   constantTimeEqual,
+  MAX_SESSION_BEYOND_TICKET_SECONDS,
+  parseAllowedOrigins,
   parseClientMessage,
   parsePublishedEvent,
   readIdentityHeaders,
+  verifyRoomToken,
   type RealtimeConfig,
   type RoomRef,
 } from "../src/authorize";
@@ -60,7 +63,7 @@ function ownerTicket(
       wid: WID,
       role: "owner",
       exp: now() + 60,
-      sexp: now() + 900,
+      sexp: now() + 300,
       ...overrides,
     },
     secret,
@@ -121,9 +124,35 @@ describe("owner room ticket", () => {
     expect(identity).toMatchObject({ role: "owner", sub: "user_1" });
   });
 
-  it("connects to a conversation room of its workspace", async () => {
-    const result = await connect(conversationLobby, await ownerTicket());
+  it("connects to its conversation room with a conversation ticket", async () => {
+    const result = await connect(
+      conversationLobby,
+      await ownerTicket({ cid: CID }),
+    );
     expect(result).toBeInstanceOf(Request);
+  });
+
+  it("is refused on a conversation room without cid (workspace ticket)", async () => {
+    expectRefused(await connect(conversationLobby, await ownerTicket()));
+  });
+
+  it("is refused on another conversation room", async () => {
+    const token = await ownerTicket({ cid: OTHER_CID });
+    expectRefused(await connect(conversationLobby, token));
+  });
+
+  it("is refused on the workspace room with a conversation ticket", async () => {
+    const token = await ownerTicket({ cid: CID });
+    expectRefused(await connect(workspaceLobby, token));
+  });
+
+  it("is refused with an empty or non-string cid", async () => {
+    expectRefused(
+      await connect(conversationLobby, await ownerTicket({ cid: "" })),
+    );
+    expectRefused(
+      await connect(conversationLobby, await ownerTicket({ cid: 42 })),
+    );
   });
 
   it("uses sexp as the session expiry", async () => {
@@ -138,7 +167,7 @@ describe("owner room ticket", () => {
   });
 
   it("is refused for another workspace (conversation room)", async () => {
-    const token = await ownerTicket({ wid: OTHER_WID });
+    const token = await ownerTicket({ wid: OTHER_WID, cid: CID });
     expectRefused(await connect(conversationLobby, token));
   });
 
@@ -152,9 +181,13 @@ describe("owner room ticket", () => {
     expectRefused(await connect(workspaceLobby, token));
   });
 
-  it("is refused when the session runs past the sanity cap", async () => {
-    const token = await ownerTicket({ sexp: now() + 60 + 3601 });
-    expectRefused(await connect(workspaceLobby, token));
+  it("caps the session at 10 minutes past the ticket's exp", async () => {
+    expect(MAX_SESSION_BEYOND_TICKET_SECONDS).toBe(600);
+    const exp = now() + 60;
+    const atCap = await ownerTicket({ exp, sexp: exp + 600 });
+    expect(await connect(workspaceLobby, atCap)).toBeInstanceOf(Request);
+    const pastCap = await ownerTicket({ exp, sexp: exp + 601 });
+    expectRefused(await connect(workspaceLobby, pastCap));
   });
 
   it("is refused without sexp or with another role", async () => {
@@ -223,6 +256,48 @@ describe("visitor JWT", () => {
   });
 });
 
+describe("refusal reasons", () => {
+  const roomOf = (lobby: RoomRef) => ({
+    ...parseRoomName(lobby.className, lobby.name)!,
+    className: lobby.className,
+    name: lobby.name,
+  });
+  const reason = async (lobby: RoomRef, token: string) => {
+    const result = await verifyRoomToken(token, roomOf(lobby), config);
+    return result.ok ? null : result.reason;
+  };
+
+  it("names a ticket for another workspace", async () => {
+    expect(
+      await reason(workspaceLobby, await ownerTicket({ wid: OTHER_WID })),
+    ).toBe("ticket for another workspace");
+    expect(
+      await reason(conversationLobby, await visitorJwt({ wid: OTHER_WID })),
+    ).toBe("token for another workspace");
+  });
+
+  it("names a visitor token on the workspace room", async () => {
+    expect(await reason(workspaceLobby, await visitorJwt())).toBe(
+      "visitor token on a non-conversation room",
+    );
+  });
+
+  it("names a cid mismatch", async () => {
+    expect(
+      await reason(conversationLobby, await visitorJwt({ cid: OTHER_CID })),
+    ).toBe("token for another conversation");
+    expect(
+      await reason(conversationLobby, await ownerTicket({ cid: OTHER_CID })),
+    ).toBe("ticket for another conversation");
+    expect(await reason(conversationLobby, await ownerTicket())).toBe(
+      "ticket for another conversation",
+    );
+    expect(await reason(workspaceLobby, await ownerTicket({ cid: CID }))).toBe(
+      "conversation ticket on a workspace room",
+    );
+  });
+});
+
 describe("token checks", () => {
   it("refuses a missing token", async () => {
     expectRefused(await connect(workspaceLobby, null));
@@ -252,7 +327,7 @@ describe("token checks", () => {
         wid: OTHER_WID,
         role: "owner",
         exp: now() + 60,
-        sexp: now() + 900,
+        sexp: now() + 300,
       }),
     ).toString("base64url");
     expectRefused(
@@ -272,7 +347,7 @@ describe("token checks", () => {
       wid: WID,
       role: "owner",
       exp: now() + 60,
-      sexp: now() + 900,
+      sexp: now() + 300,
     })}.`;
     expectRefused(await connect(workspaceLobby, token));
   });
@@ -285,7 +360,7 @@ describe("token checks", () => {
         wid: WID,
         role: "owner",
         exp: now() + 60,
-        sexp: now() + 900,
+        sexp: now() + 300,
       },
       config.REALTIME_TICKET_SECRET,
       "HS512",
@@ -301,7 +376,7 @@ describe("token checks", () => {
         wid: WID,
         role: "owner",
         exp: now() + 60,
-        sexp: now() + 900,
+        sexp: now() + 300,
       },
       "x",
     );
@@ -321,6 +396,56 @@ describe("upgrade request hygiene", () => {
       await connect(workspaceLobby, token, { Origin: "https://evil.example" }),
       403,
     );
+  });
+
+  it("accepts any origin of a comma-separated APP_ORIGIN", async () => {
+    const list = {
+      ...config,
+      APP_ORIGIN: "https://app.example.com, http://localhost:3000/ ,bogus",
+    };
+    const token = await ownerTicket();
+    for (const origin of ["https://app.example.com", "http://localhost:3000"]) {
+      const result = await authorizeConnect(
+        upgrade(workspaceLobby, token, { Origin: origin }),
+        workspaceLobby,
+        list,
+      );
+      expect(result).toBeInstanceOf(Request);
+    }
+    expectRefused(
+      await authorizeConnect(
+        upgrade(workspaceLobby, token, { Origin: "https://evil.example" }),
+        workspaceLobby,
+        list,
+      ),
+      403,
+    );
+    expectRefused(
+      await authorizeConnect(
+        upgrade(workspaceLobby, token, { Origin: "bogus" }),
+        workspaceLobby,
+        list,
+      ),
+      403,
+    );
+  });
+
+  it("parses the APP_ORIGIN allow-list", () => {
+    expect([
+      ...parseAllowedOrigins("https://a.example/,https://b.example:8443"),
+    ]).toEqual(["https://a.example", "https://b.example:8443"]);
+    expect(parseAllowedOrigins("").size).toBe(0);
+    expect(parseAllowedOrigins(undefined).size).toBe(0);
+    expect(parseAllowedOrigins(" , ,nope").size).toBe(0);
+  });
+
+  it("refuses every Origin when APP_ORIGIN is empty", async () => {
+    const result = await authorizeConnect(
+      upgrade(workspaceLobby, await ownerTicket()),
+      workspaceLobby,
+      { ...config, APP_ORIGIN: "" },
+    );
+    expectRefused(result, 403);
   });
 
   it("refuses a missing Origin with 403", async () => {
@@ -351,7 +476,36 @@ describe("upgrade request hygiene", () => {
     expect(result.headers.get("upgrade")).toBe("websocket");
     const url = new URL(result.url);
     expect(url.searchParams.has("token")).toBe(false);
-    expect(url.searchParams.get("_pk")).toBe("conn-1");
+    // The client's connection ID is replaced with a random UUID.
+    const pk = url.searchParams.get("_pk");
+    expect(pk).not.toBe("conn-1");
+    expect(pk).toMatch(
+      /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/,
+    );
+  });
+
+  it("sets a random connection ID even when the client sends none", async () => {
+    const req = upgrade(workspaceLobby, await ownerTicket());
+    const url = new URL(req.url);
+    url.searchParams.delete("_pk");
+    const result = (await authorizeConnect(
+      new Request(url, { headers: req.headers }),
+      workspaceLobby,
+      config,
+    )) as Request;
+    expect(new URL(result.url).searchParams.get("_pk")).toBeTruthy();
+  });
+
+  it("strips inbound x-partykit-* headers", async () => {
+    const result = (await connect(workspaceLobby, await ownerTicket(), {
+      "x-partykit-props": "eyJyb2xlIjoib3duZXIifQ",
+      "X-PartyKit-Room": "forged",
+      "x-partykit-namespace": "forged",
+    })) as Request;
+    expect(result).toBeInstanceOf(Request);
+    expect(result.headers.get("x-partykit-props")).toBeNull();
+    expect(result.headers.get("x-partykit-room")).toBeNull();
+    expect(result.headers.get("x-partykit-namespace")).toBeNull();
   });
 
   it("refuses forged identity headers without a token", async () => {

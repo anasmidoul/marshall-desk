@@ -23,8 +23,8 @@ const TYPING_IDLE_MS = 3_000;
 /**
  * The open conversation's room: new messages and state changes patch its
  * cached detail (and the list entry's state), visitor typing feeds the
- * typing store, and the owner's typing goes out. A reconnect refetches the
- * conversation from Postgres.
+ * typing store, and the owner's typing goes out. Every open of the room
+ * (the first one too) refetches the conversation from Postgres.
  */
 export function useConversationRoom(conversationId: string | null) {
   const queryClient = useQueryClient();
@@ -52,24 +52,31 @@ export function useConversationRoom(conversationId: string | null) {
         );
         return;
       }
+      // Events can arrive out of order: the list entry's lastActivityAt
+      // (event and row time, unlike the detail's) tells an old state.
+      const listKey = orpc.dashboard.conversations.list.queryKey();
+      const asOf =
+        queryClient
+          .getQueryData(listKey)
+          ?.find((summary) => summary.id === event.conversationId)
+          ?.lastActivityAt ?? null;
       queryClient.setQueryData(
         detailKey,
-        (detail) => detail && applyState(detail, event.state, event.updatedAt),
+        (detail) =>
+          detail && applyState(detail, event.state, event.updatedAt, asOf),
       );
-      queryClient.setQueryData(
-        orpc.dashboard.conversations.list.queryKey(),
-        (list) =>
-          list?.map((summary) =>
-            summary.id === event.conversationId
-              ? applyState(summary, event.state, event.updatedAt)
-              : summary,
-          ),
+      queryClient.setQueryData(listKey, (list) =>
+        list?.map((summary) =>
+          summary.id === event.conversationId
+            ? applyState(summary, event.state, event.updatedAt)
+            : summary,
+        ),
       );
     },
     [conversationId, queryClient, typing],
   );
 
-  const onReconnect = useCallback(() => {
+  const onOpen = useCallback(() => {
     if (!conversationId) return;
     void queryClient.invalidateQueries({
       queryKey: orpc.dashboard.conversations.get.queryKey({
@@ -82,7 +89,7 @@ export function useConversationRoom(conversationId: string | null) {
     conversationId,
     schema: conversationRoomEventSchema,
     onEvent,
-    onReconnect,
+    onOpen,
   });
 
   return { ownerTyping: useOwnerTyping(sendTyping, conversationId) };

@@ -208,7 +208,8 @@ describe("dashboard.realtime.ticket", () => {
     const iat = payload.iat!;
     expect(iat).toBeGreaterThanOrEqual(before);
     expect(payload.exp! - iat).toBe(60);
-    expect((payload["sexp"] as number) - iat).toBe(15 * 60);
+    expect((payload["sexp"] as number) - iat).toBe(5 * 60);
+    expect(payload["cid"]).toBeUndefined();
     expect(ticket.expiresAt).toBe(new Date(payload.exp! * 1000).toISOString());
   });
 
@@ -223,6 +224,7 @@ describe("dashboard.realtime.ticket", () => {
       audience: REALTIME_AUDIENCE,
     });
     expect(payload["wid"]).toBe(a.id);
+    expect(payload["cid"]).toBe(conversationId);
   });
 
   it("refuses another workspace's conversation like a missing one", async () => {

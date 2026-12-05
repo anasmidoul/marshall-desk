@@ -5,6 +5,7 @@ import {
   conversationRoomEventSchema,
   type ConversationMessage,
   type ConversationRoomEvent,
+  type ConversationState,
 } from "@marshal-desk/shared";
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -43,22 +44,65 @@ function addMessage(
   return [...messages.slice(0, index), message, ...messages.slice(index)];
 }
 
+/** The last `conversation.state` event applied, per conversation. */
+export type StateStamp = { state: ConversationState; updatedAt: string };
+
+/**
+ * State events applied in this iframe, by conversation ID. Each mutation
+ * publishes from its own task, so events (and responses) can arrive out of
+ * order; this is what an older one is compared against. One widget per
+ * iframe, so module scope is enough.
+ */
+const appliedStates = new Map<string, StateStamp>();
+
+/** True when a `conversation.state` event is older than one already applied. */
+export function isStaleStateEvent(
+  applied: StateStamp | undefined,
+  updatedAt: string,
+): boolean {
+  return (
+    applied !== undefined &&
+    Date.parse(updatedAt) < Date.parse(applied.updatedAt)
+  );
+}
+
+/** The newest `createdAt` in a response: how recent its state is. */
+function asOf(data: ConversationData): number {
+  return data.messages.reduce(
+    (latest, message) => Math.max(latest, Date.parse(message.createdAt)),
+    -Infinity,
+  );
+}
+
 /**
  * A fresh response for the conversation (e.g. from `sendMessage`), keeping
- * any message that realtime delivered before it arrived.
+ * any message that realtime delivered before it arrived, and a state from a
+ * realtime event newer than the response (its newest message predates the
+ * event: a state change writes its messages at or after its `updatedAt`).
  */
 export function mergeConversation(
   current: ConversationData | undefined,
   fresh: ConversationData,
+  applied: StateStamp | undefined = fresh.conversation
+    ? appliedStates.get(fresh.conversation.id)
+    : undefined,
 ): ConversationData {
   if (
     !current?.conversation ||
-    current.conversation.id !== fresh.conversation?.id
+    !fresh.conversation ||
+    current.conversation.id !== fresh.conversation.id
   ) {
     return fresh;
   }
+  const keepEventState =
+    applied !== undefined &&
+    applied.state !== fresh.conversation.state &&
+    Date.parse(applied.updatedAt) > asOf(fresh);
   return {
     ...fresh,
+    conversation: keepEventState
+      ? { ...fresh.conversation, state: applied.state }
+      : fresh.conversation,
     messages: current.messages.reduce(addMessage, fresh.messages),
   };
 }
@@ -113,21 +157,37 @@ export function useLiveConversation({
         const { message } = event;
         const current =
           queryClient.getQueryData<ConversationData>(conversationKey);
+        // Already shown (e.g. from a response or an earlier delivery): no
+        // second chime or count.
+        const seen =
+          current?.messages.some((existing) => existing.id === message.id) ??
+          false;
         if (current?.conversation?.id === conversationId) {
-          queryClient.setQueryData<ConversationData>(conversationKey, {
-            ...current,
-            messages: addMessage(current.messages, message),
-          });
+          if (!seen) {
+            queryClient.setQueryData<ConversationData>(conversationKey, {
+              ...current,
+              messages: addMessage(current.messages, message),
+            });
+          }
         } else {
           resync();
         }
         if (message.sender === "owner") setOwnerTypingFor(null);
-        if (message.sender === "owner" || message.sender === "agent") {
+        if (
+          !seen &&
+          (message.sender === "owner" || message.sender === "agent")
+        ) {
           latestReply.current();
         }
         break;
       }
       case "conversation.state": {
+        const applied = appliedStates.get(event.conversationId);
+        if (isStaleStateEvent(applied, event.updatedAt)) break;
+        appliedStates.set(event.conversationId, {
+          state: event.state,
+          updatedAt: event.updatedAt,
+        });
         const current =
           queryClient.getQueryData<ConversationData>(conversationKey);
         if (current?.conversation?.id === conversationId) {

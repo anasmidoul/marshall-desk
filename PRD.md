@@ -334,7 +334,7 @@ neon.ts             Neon services: auth, AI Gateway, buckets, functions, trigger
 
 ### Identity and tokens
 
-- **Owner**: a Neon Auth session. Prisma models reference the owner by Neon Auth user ID (a string); Neon's `neon_auth` schema is not modelled in Prisma. To join realtime rooms, the owner gets a **room ticket** from a `dashboard.*` procedure after the membership check: HS256 with its own secret, `aud: marshaldesk-realtime`, `sub` user ID, `wid`, `role: owner`, about 60 seconds to connect ([ADR 0007](docs/adr/0007-realtime-rooms-and-owner-room-tickets.md)).
+- **Owner**: a Neon Auth session. Prisma models reference the owner by Neon Auth user ID (a string); Neon's `neon_auth` schema is not modelled in Prisma. To join realtime rooms, the owner gets a **room ticket** from a `dashboard.*` procedure after the membership check: HS256 with its own secret, `aud: marshaldesk-realtime`, `sub` user ID, `wid`, `role: owner`, `cid` for a conversation room's ticket, `exp` about 60 seconds to connect and `sexp` ending the socket session after 5 minutes ([ADR 0007](docs/adr/0007-realtime-rooms-and-owner-room-tickets.md)).
 - **Visitor key**: an opaque random secret kept in the widget's local storage and stored in Postgres only as a hash. It is the visitor's long-term identity.
 - **Visitor JWT**: minted by Next.js in exchange for the visitor key, after an origin check against the allowed domains. The widget's iframe calls the API from our own origin, so the browser's `Origin` header can't say where the widget is embedded; instead the embed page sends `Content-Security-Policy: frame-ancestors` built from the allowed domains (so browsers refuse to frame it elsewhere), and the token exchange checks the host-page origin reported by the loader and the `Referer` origin of the embed page request. Real domains must use https; `localhost` is allowed on any port. HS256, verified by Next.js and PartyKit with a shared secret. Claims:
   - `exp`: 15 minutes, refreshed silently
@@ -377,7 +377,7 @@ The embedding column is `Unsupported("vector(1536)")` in Prisma. Chunk inserts a
 - Only Next.js and Neon Functions publish events, by HTTP POST with a publish secret, after the database commit (a failed publish never fails the change; clients resync from Postgres on reconnect). Browsers send only typing events.
 - Agent reply text is published to the conversation room in batches of about 100 ms while it is generated; the final message follows once saved.
 - Rooms carry the workspace: a workspace room is named `<wid>`, a conversation room `<wid>.<cid>` ([ADR 0007](docs/adr/0007-realtime-rooms-and-owner-room-tickets.md)).
-- Connection checks: an owner room ticket whose `wid` matches the room (either kind of room); a visitor JWT with the right audience, unexpired, whose `wid` and `cid` match a conversation room (never a workspace room). Sockets close when their token's session ends and reconnect with a fresh one.
+- Connection checks: an owner room ticket whose `wid` matches the room (a ticket without `cid` opens only the workspace room; a ticket with `cid` only that conversation's room); a visitor JWT with the right audience, unexpired, whose `wid` and `cid` match a conversation room (never a workspace room). Sockets close when their token's session ends and reconnect with a fresh one.
 - The security model above is fixed. Server-side specifics (room naming, hibernation, reconnection, Durable Object setup) are left to the implementing agent, researched from the `cloudflare/partykit` docs and fixtures.
 
 ### Retrieval
