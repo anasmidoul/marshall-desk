@@ -14,7 +14,11 @@ export const navLinks: { label: string; href: string; active?: boolean }[] = [
   { label: "FAQ", href: "#faq" },
 ];
 
-export const signIn = { label: "Sign in", href: "/dashboard" };
+/** The header's account link: Sign in when signed out, Dashboard when signed in. */
+export const accountLinks = {
+  signedOut: { label: "Sign in", href: "/auth/sign-in" },
+  signedIn: { label: "Dashboard", href: "/dashboard" },
+};
 
 /** The three roles in every conversation (GLOSSARY.md): Agent, Owner, Visitor. */
 export const trust: {

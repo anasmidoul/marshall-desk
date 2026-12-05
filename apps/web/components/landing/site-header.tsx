@@ -12,13 +12,22 @@ import {
   NavigationMenuList,
 } from "@/components/ui/navigation-menu";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
+import { authClient } from "@/lib/auth/client";
 import { cn } from "@/lib/utils";
 
-import { navLinks, signIn } from "./content";
+import { accountLinks, navLinks } from "./content";
 
 export function SiteHeader() {
   const [open, setOpen] = useState(false);
   const burgerRef = useRef<HTMLButtonElement>(null);
+
+  // Nothing renders until the session is known, so the link never flips.
+  const session = authClient.useSession();
+  const account = session.isPending
+    ? null
+    : session.data
+      ? accountLinks.signedIn
+      : accountLinks.signedOut;
 
   // Close the mobile menu when the viewport grows past the mobile breakpoint.
   useEffect(() => {
@@ -50,15 +59,17 @@ export function SiteHeader() {
         </NavigationMenuList>
       </NavigationMenu>
 
-      <Link
-        href={signIn.href}
-        className={cn(
-          buttonVariants({ variant: "pill", size: "nav" }),
-          "hidden tablet:inline-flex",
-        )}
-      >
-        {signIn.label}
-      </Link>
+      {account ? (
+        <Link
+          href={account.href}
+          className={cn(
+            buttonVariants({ variant: "pill", size: "nav" }),
+            "hidden tablet:inline-flex",
+          )}
+        >
+          {account.label}
+        </Link>
+      ) : null}
 
       <Button
         ref={burgerRef}
@@ -117,17 +128,19 @@ export function SiteHeader() {
               ))}
             </NavigationMenuList>
           </NavigationMenu>
-          <Link
-            href={signIn.href}
-            onClick={() => setOpen(false)}
-            className={cn(
-              buttonVariants({ variant: "pill", size: "nav" }),
-              "mt-2 w-full animate-link-in motion-reduce:animate-none",
-            )}
-            style={{ animationDelay: `${0.06 + navLinks.length * 0.05}s` }}
-          >
-            {signIn.label}
-          </Link>
+          {account ? (
+            <Link
+              href={account.href}
+              onClick={() => setOpen(false)}
+              className={cn(
+                buttonVariants({ variant: "pill", size: "nav" }),
+                "mt-2 w-full animate-link-in motion-reduce:animate-none",
+              )}
+              style={{ animationDelay: `${0.06 + navLinks.length * 0.05}s` }}
+            >
+              {account.label}
+            </Link>
+          ) : null}
         </SheetContent>
       </Sheet>
     </header>
