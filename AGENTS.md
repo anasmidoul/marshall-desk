@@ -16,7 +16,7 @@ Intercom-style customer support: businesses embed a chat widget, an agent answer
 | Path | Holds |
 | --- | --- |
 | `apps/web` | Next.js app: dashboard, widget iframe, oRPC API, agent pipeline |
-| `apps/realtime` | `partyserver` Worker on Cloudflare (stub until milestone 2) |
+| `apps/realtime` | `partyserver` Worker on Cloudflare: `Workspace` and `Conversation` rooms ([ADR 0007](docs/adr/0007-realtime-rooms-and-owner-room-tickets.md)) |
 | `packages/db` | Prisma schema, migrations, TypedSQL, client factory |
 | `packages/contract` | oRPC contract: Zod schemas and routes |
 | `packages/shared` | Conversation state machine, realtime event types |
@@ -38,7 +38,7 @@ Run from the repo root:
 
 There is no row-level security; isolation is the server's job.
 
-- Workspace comes only from a verified source: the owner's membership (`dashboard.*` middleware), the visitor JWT's `wid`/`cid` (`widget.*` middleware, check `aud` and `exp`), or the knowledge source row for an object key (ingestion). The public widget config, the visitor-session exchange and the embed's CSP resolve the widget key with the narrow `findPublicWidgetByKey` lookup in `packages/db`.
+- Workspace comes only from a verified source: the owner's membership (`dashboard.*` middleware), the visitor JWT's `wid`/`cid` (`widget.*` middleware, check `aud` and `exp`), or the knowledge source row for an object key (ingestion). The public widget config, the visitor-session exchange and the embed's CSP resolve the widget key with the narrow `findPublicWidgetByKey` lookup in `packages/db`. The realtime Worker takes it from the room name, checked against an owner room ticket (minted by `dashboard.realtime.ticket` after the membership check) or the visitor JWT.
 - A `workspace_id` in a request body, query string or header is untrusted input.
 - Procedures use the workspace-scoped Prisma client from middleware. The unscoped client belongs to the auto-close cron and migrations.
 - Raw SQL lives only in TypedSQL files in `packages/db`, and each one takes the workspace ID as a parameter.

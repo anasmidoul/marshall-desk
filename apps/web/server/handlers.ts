@@ -4,13 +4,15 @@ import { OpenAPIHandler } from "@orpc/openapi/fetch";
 import { COMMON_ERROR_STATUS_MAP, onError } from "@orpc/server";
 import { RPCHandler } from "@orpc/server/fetch";
 import { ZodToJsonSchemaConverter } from "@orpc/zod";
+import { after } from "next/server";
 
 import { getServerSession } from "@/lib/auth/session";
 
 import type { InitialContext } from "./context";
 import { rejectUnsafeRequest } from "./request-guard";
+import { envPublisher } from "./realtime/publish";
 import { router } from "./router";
-import { avatarStorage } from "./storage";
+import { avatarStorage, knowledgeStorage } from "./storage";
 
 const statuses = { ...COMMON_ERROR_STATUS_MAP, ...errorStatusMap };
 
@@ -29,7 +31,15 @@ const logErrors = onError((error: unknown) => {
 
 /** Built per request, so procedures can read the request (headers, geolocation). */
 function contextFor(request: Request): InitialContext {
-  return { getSession: getServerSession, storage: avatarStorage, request };
+  return {
+    getSession: getServerSession,
+    storage: avatarStorage,
+    knowledgeStorage,
+    publisher: envPublisher,
+    // Realtime publishes run after the response, within the route's maxDuration.
+    defer: (task) => after(task),
+    request,
+  };
 }
 
 const rpcHandler = new RPCHandler(router, {

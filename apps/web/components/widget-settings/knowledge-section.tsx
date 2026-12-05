@@ -1,5 +1,6 @@
 "use client";
 
+import type { KnowledgeSourceData } from "@marshal-desk/contract";
 import {
   CircleCheckIcon,
   CircleXIcon,
@@ -9,13 +10,14 @@ import {
   PlusIcon,
   TextIcon,
   Trash2Icon,
+  UploadIcon,
 } from "lucide-react";
-import { useEffect, useState, type Dispatch, type SetStateAction } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { FieldError } from "@/components/ui/field";
-import { Progress } from "@/components/ui/progress";
+import { Spinner } from "@/components/ui/spinner";
 import {
   Tooltip,
   TooltipContent,
@@ -23,101 +25,88 @@ import {
 } from "@/components/ui/tooltip";
 
 import { DropZone } from "./drop-zone";
-import {
-  KNOWLEDGE_LIMITS,
-  MOCK_PROCESSING_MS,
-  type KnowledgeSource,
-  type KnowledgeSourceStatus,
-} from "./mock-data";
 import { SettingsSection } from "./settings-section";
 import { TextSourceDialog, type TextSourceValues } from "./text-source-dialog";
+import {
+  fileProblem,
+  knowledgeErrorMessage,
+  useKnowledgeSources,
+  type PendingUpload,
+} from "./use-knowledge-sources";
+
+type KnowledgeSourceStatus = KnowledgeSourceData["status"];
 
 const FILE_EXTENSIONS = [".pdf", ".md", ".markdown", ".txt"];
 
-type KnowledgeSectionProps = {
-  sources: KnowledgeSource[];
-  onSourcesChange: Dispatch<SetStateAction<KnowledgeSource[]>>;
-};
-
 type DialogState =
-  { open: false } | { open: true; editing?: KnowledgeSource; key: number };
+  | { open: false }
+  | {
+      open: true;
+      key: number;
+      /** Set when editing: the source and its stored title and text. */
+      editing?: { id: string; values: TextSourceValues };
+    };
 
-export function KnowledgeSection({
-  sources,
-  onSourcesChange,
-}: KnowledgeSectionProps) {
-  const [fileErrors, setFileErrors] = useState<string[]>([]);
+/**
+ * The knowledge base: files upload straight to the bucket, text sources are
+ * saved through the API, and every change is in Postgres before the list
+ * shows it (deletes show at once and come back if refused).
+ */
+export function KnowledgeSection() {
+  const knowledge = useKnowledgeSources();
+  const [errors, setErrors] = useState<string[]>([]);
   const [dialog, setDialog] = useState<DialogState>({ open: false });
-  const now = useMockProcessing(sources, onSourcesChange);
+  const [loadingText, setLoadingText] = useState<string | null>(null);
+  const now = useNow();
+  // Remounts the dialog per open, so it starts from fresh values.
+  const dialogCount = useRef(0);
+  const nextKey = () => ++dialogCount.current;
 
-  function addFiles(files: File[]) {
-    const errors: string[] = [];
+  async function addFiles(files: File[]) {
+    const problems: string[] = [];
     const accepted: File[] = [];
     for (const file of files) {
-      const extension = file.name
-        .slice(file.name.lastIndexOf("."))
-        .toLowerCase();
-      if (!FILE_EXTENSIONS.includes(extension)) {
-        errors.push(`${file.name}: use a PDF, Markdown or TXT file.`);
-      } else if (file.size > KNOWLEDGE_LIMITS.knowledgeFileBytes) {
-        errors.push(`${file.name}: files can be up to 10 MB.`);
-      } else {
-        accepted.push(file);
-      }
+      const problem = fileProblem(file);
+      if (problem) problems.push(`${file.name}: ${problem}`);
+      else accepted.push(file);
     }
-    setFileErrors(errors);
-    if (accepted.length === 0) return;
-
-    const startedAt = Date.now();
-    onSourcesChange((current) => {
-      let next = [...current];
-      for (const file of accepted) {
-        const source: KnowledgeSource = {
-          id: crypto.randomUUID(),
-          type: "file",
-          title: file.name,
-          size: file.size,
-          addedAt: new Date(startedAt),
-          status: "processing",
-          processingStartedAt: startedAt,
-        };
-        // A file with the same name replaces the earlier one (PRD).
-        const existing = next.findIndex(
-          (item) => item.type === "file" && item.title === file.name,
-        );
-        if (existing === -1) next = [source, ...next];
-        else next[existing] = { ...source, id: next[existing].id };
-      }
-      return next;
-    });
-  }
-
-  function saveTextSource(values: TextSourceValues, editing?: KnowledgeSource) {
-    const startedAt = Date.now();
-    const fields = {
-      title: values.title,
-      text: values.text,
-      size: values.text.length,
-      status: "processing" as const,
-      failureReason: undefined,
-      processingStartedAt: startedAt,
-    };
-    onSourcesChange((current) =>
-      editing
-        ? current.map((item) =>
-            item.id === editing.id ? { ...item, ...fields } : item,
-          )
-        : [
-            {
-              id: crypto.randomUUID(),
-              type: "text",
-              addedAt: new Date(startedAt),
-              ...fields,
-            },
-            ...current,
-          ],
+    setErrors(problems);
+    const results = await Promise.all(
+      accepted.map(async (file) => {
+        const error = await knowledge.upload(file);
+        return error && `${file.name}: ${error}`;
+      }),
     );
+    const failed = results.filter((error): error is string => Boolean(error));
+    if (failed.length > 0) setErrors((current) => [...current, ...failed]);
   }
+
+  async function edit(source: KnowledgeSourceData) {
+    if (loadingText) return;
+    setLoadingText(source.id);
+    setErrors([]);
+    try {
+      const values = await knowledge.loadText(source.id);
+      setDialog({
+        open: true,
+        key: nextKey(),
+        editing: { id: source.id, values },
+      });
+    } catch (error) {
+      setErrors([`${source.title}: ${knowledgeErrorMessage(error)}`]);
+    } finally {
+      setLoadingText(null);
+    }
+  }
+
+  async function remove(source: KnowledgeSourceData) {
+    setErrors([]);
+    const error = await knowledge.remove(source.id);
+    if (error) setErrors([`Couldn't delete ${source.title}: ${error}`]);
+  }
+
+  const empty =
+    knowledge.sources.length === 0 && knowledge.uploads.length === 0;
 
   return (
     <SettingsSection
@@ -129,7 +118,7 @@ export function KnowledgeSection({
         <Button
           variant="outline"
           size="lg"
-          onClick={() => setDialog({ open: true, key: Date.now() })}
+          onClick={() => setDialog({ open: true, key: nextKey() })}
         >
           <PlusIcon data-icon="inline-start" />
           Add text source
@@ -147,15 +136,15 @@ export function KnowledgeSection({
             "text/plain",
           ].join(",")}
           multiple
-          onFiles={addFiles}
+          onFiles={(files) => void addFiles(files)}
         />
-        {fileErrors.length > 0 && (
-          <FieldError>
-            {fileErrors.length === 1 ? (
-              fileErrors[0]
+        {errors.length > 0 && (
+          <FieldError role="alert">
+            {errors.length === 1 ? (
+              errors[0]
             ) : (
               <ul className="flex flex-col gap-1">
-                {fileErrors.map((error) => (
+                {errors.map((error) => (
                   <li key={error}>{error}</li>
                 ))}
               </ul>
@@ -164,7 +153,7 @@ export function KnowledgeSection({
         )}
       </div>
 
-      {sources.length === 0 ? (
+      {empty ? (
         <p className="border-t p-(--card-spacing) text-center text-muted-foreground">
           No knowledge sources yet. Add a file or a text source so your agent
           has something to answer from.
@@ -174,19 +163,17 @@ export function KnowledgeSection({
           aria-label="Knowledge sources"
           className="flex flex-col divide-y border-t"
         >
-          {sources.map((source) => (
+          {knowledge.uploads.map((upload) => (
+            <UploadRow key={upload.id} upload={upload} />
+          ))}
+          {knowledge.sources.map((source) => (
             <SourceRow
               key={source.id}
               source={source}
               now={now}
-              onEdit={() =>
-                setDialog({ open: true, editing: source, key: Date.now() })
-              }
-              onDelete={() =>
-                onSourcesChange((current) =>
-                  current.filter((item) => item.id !== source.id),
-                )
-              }
+              loadingText={loadingText === source.id}
+              onEdit={() => void edit(source)}
+              onDelete={() => void remove(source)}
             />
           ))}
         </ul>
@@ -199,37 +186,50 @@ export function KnowledgeSection({
           onOpenChange={(open) => {
             if (!open) setDialog({ open: false });
           }}
-          initial={
-            dialog.editing
-              ? { title: dialog.editing.title, text: dialog.editing.text ?? "" }
-              : undefined
-          }
-          onSubmit={(values) => saveTextSource(values, dialog.editing)}
+          initial={dialog.editing?.values}
+          onSubmit={(values) => knowledge.saveText(values, dialog.editing?.id)}
         />
       )}
     </SettingsSection>
   );
 }
 
+function UploadRow({ upload }: { upload: PendingUpload }) {
+  return (
+    <li className="flex items-start gap-3 px-(--card-spacing) py-3">
+      <span className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-lg bg-muted">
+        <UploadIcon className="size-4 text-muted-foreground" aria-hidden />
+      </span>
+      <div className="flex min-w-0 flex-1 flex-col gap-1">
+        <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+          <p className="truncate font-medium">{upload.fileName}</p>
+          <Badge variant="secondary">
+            <Spinner data-icon="inline-start" aria-hidden />
+            Uploading
+          </Badge>
+        </div>
+        <p className="text-xs text-muted-foreground">
+          {fileKind(upload.fileName)} · {formatBytes(upload.size)}
+        </p>
+      </div>
+    </li>
+  );
+}
+
 function SourceRow({
   source,
   now,
+  loadingText,
   onEdit,
   onDelete,
 }: {
-  source: KnowledgeSource;
+  source: KnowledgeSourceData;
   now: number;
+  loadingText: boolean;
   onEdit: () => void;
   onDelete: () => void;
 }) {
   const Icon = source.type === "file" ? FileTextIcon : TextIcon;
-  const progress =
-    source.status === "processing" && source.processingStartedAt
-      ? Math.min(
-          95,
-          ((now - source.processingStartedAt) / MOCK_PROCESSING_MS) * 100,
-        )
-      : null;
 
   return (
     <li className="flex items-start gap-3 px-(--card-spacing) py-3">
@@ -247,13 +247,6 @@ function SourceRow({
         {source.status === "failed" && source.failureReason && (
           <p className="text-xs text-destructive">{source.failureReason}</p>
         )}
-        {progress !== null && (
-          <Progress
-            value={progress}
-            aria-label={`Processing ${source.title}`}
-            className="mt-1 max-w-56"
-          />
-        )}
       </div>
       <div className="flex shrink-0 items-center gap-1">
         {source.type === "text" && (
@@ -264,11 +257,12 @@ function SourceRow({
                   variant="ghost"
                   size="icon-sm"
                   aria-label={`Edit ${source.title}`}
+                  disabled={loadingText}
                   onClick={onEdit}
                 />
               }
             >
-              <PencilIcon />
+              {loadingText ? <Spinner /> : <PencilIcon />}
             </TooltipTrigger>
             <TooltipContent>Edit</TooltipContent>
           </Tooltip>
@@ -322,66 +316,32 @@ function StatusBadge({ status }: { status: KnowledgeSourceStatus }) {
   );
 }
 
-/** Simulates ingestion: Processing sources finish after MOCK_PROCESSING_MS. */
-function useMockProcessing(
-  sources: KnowledgeSource[],
-  onSourcesChange: Dispatch<SetStateAction<KnowledgeSource[]>>,
-) {
+/** The current time, refreshed every minute for "Added … ago". */
+function useNow() {
   const [now, setNow] = useState(() => Date.now());
-  const processing = sources.some((source) => source.status === "processing");
-
   useEffect(() => {
-    if (!processing) return;
-    const timer = setInterval(() => {
-      const tick = Date.now();
-      setNow(tick);
-      onSourcesChange((current) => {
-        const finished = current.some(
-          (source) =>
-            source.status === "processing" &&
-            tick - (source.processingStartedAt ?? 0) >= MOCK_PROCESSING_MS,
-        );
-        if (!finished) return current;
-        return current.map((source) =>
-          source.status === "processing" &&
-          tick - (source.processingStartedAt ?? 0) >= MOCK_PROCESSING_MS
-            ? {
-                ...source,
-                processingStartedAt: undefined,
-                // An empty file has nothing to index.
-                ...(source.size === 0
-                  ? {
-                      status: "failed",
-                      failureReason: "No readable text found",
-                    }
-                  : { status: "ready", failureReason: undefined }),
-              }
-            : source,
-        );
-      });
-    }, 200);
+    const timer = setInterval(() => setNow(Date.now()), 60_000);
     return () => clearInterval(timer);
-  }, [processing, onSourcesChange]);
-
+  }, []);
   return now;
 }
 
 const relativeTime = new Intl.RelativeTimeFormat("en", { numeric: "auto" });
 
-function describeSource(source: KnowledgeSource, now: number) {
-  const kind =
-    source.type === "text"
-      ? "Text"
-      : source.title.toLowerCase().endsWith(".pdf")
-        ? "PDF"
-        : source.title.toLowerCase().endsWith(".txt")
-          ? "TXT"
-          : "Markdown";
+function fileKind(fileName: string) {
+  const name = fileName.toLowerCase();
+  if (name.endsWith(".pdf")) return "PDF";
+  if (name.endsWith(".txt")) return "TXT";
+  return "Markdown";
+}
+
+function describeSource(source: KnowledgeSourceData, now: number) {
+  const kind = source.type === "text" ? "Text" : fileKind(source.title);
   const size =
     source.type === "text"
       ? `${source.size.toLocaleString("en")} characters`
       : formatBytes(source.size);
-  return `${kind} · ${size} · Added ${formatAge(source.addedAt, now)}`;
+  return `${kind} · ${size} · Added ${formatAge(new Date(source.createdAt), now)}`;
 }
 
 function formatBytes(bytes: number) {

@@ -5,6 +5,13 @@ import { useMemo } from "react";
 import { Streamdown } from "streamdown";
 
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { Bubble, BubbleContent } from "@/components/ui/bubble";
+import {
+  Message,
+  MessageAvatar,
+  MessageContent,
+} from "@/components/ui/message";
+import { TypingDots } from "@/components/ui/typing-dots";
 import { generatedAvatar } from "@/lib/avatar";
 
 import {
@@ -108,4 +115,31 @@ export function WidgetConversationMessage({
     case "system":
       return <WidgetNotice>{systemText(message)}</WidgetNotice>;
   }
+}
+
+/** "Tess is typing…" under the conversation: three dots, still under reduced motion. */
+/**
+ * The owner is typing: a reply bubble with three pulsing dots beside their
+ * avatar, like a message about to arrive. The name is for screen readers.
+ */
+export function WidgetTypingIndicator({ name }: { name: string }) {
+  const avatar = useMemo(() => generatedAvatar(`owner:${name}`), [name]);
+  return (
+    <Message role="status" aria-live="polite">
+      <MessageAvatar>
+        <Avatar>
+          <AvatarImage src={avatar} alt="" />
+          <AvatarFallback />
+        </Avatar>
+      </MessageAvatar>
+      <MessageContent className="min-w-0">
+        <Bubble variant="widget-reply">
+          <BubbleContent className="text-muted-foreground">
+            <TypingDots />
+            <span className="sr-only">{name} is typing</span>
+          </BubbleContent>
+        </Bubble>
+      </MessageContent>
+    </Message>
+  );
 }

@@ -20,6 +20,7 @@ import { base } from "./base";
 import type { Session } from "./context";
 import { firstName, MESSAGE_SELECT, toMessage } from "./messages";
 import { requireWorkspace } from "./middleware";
+import { publicationsFor, publishAfterCommit } from "./realtime/events";
 
 /** The list shows Waiting in full plus this many of the most recent others. */
 const LIST_LIMIT = 200;
@@ -192,8 +193,7 @@ type Failures = {
 
 /**
  * What a mutation changed: the conversation after the commit and the
- * messages it created. The realtime publisher (PR 3) sends `messages` and
- * `detail.state` after the transaction commits.
+ * messages it created, published by `publishMove` after the commit.
  */
 type MutationResult = {
   detail: ConversationDetail;
@@ -281,6 +281,32 @@ function takeoverMessage(session: Session): MessageInput {
   };
 }
 
+/**
+ * Publishes a committed owner move: its messages, the state when it changed,
+ * and the inbox activity previewing `latest` (the last created message).
+ */
+function publishMove(
+  context: Parameters<typeof publishAfterCommit>[0] & { workspaceId: string },
+  { detail, messages }: MutationResult,
+  stateChanged: boolean,
+) {
+  const latest = messages.at(-1);
+  if (!latest) return;
+  publishAfterCommit(
+    context,
+    publicationsFor({
+      workspaceId: context.workspaceId,
+      conversationId: detail.id,
+      messages,
+      state: detail.state,
+      lastActivityAt: detail.lastActivityAt,
+      stateChanged,
+      latestMessage: latest,
+      created: false,
+    }),
+  );
+}
+
 const procedures = base.dashboard.conversations;
 
 const list = procedures.list
@@ -300,7 +326,8 @@ const reply = procedures.reply
   .handler(async ({ context, input, errors }) => {
     const { session } = context;
     const now = new Date();
-    const { detail } = await moveConversation(
+    let stateChanged = false;
+    const result = await moveConversation(
       context,
       input.id,
       {
@@ -310,6 +337,7 @@ const reply = procedures.reply
       (state) => {
         // In Agent or Waiting the reply is a Takeover: its line comes first.
         const next = ownerReply(state);
+        stateChanged = next.state !== state;
         const owner: MessageInput = {
           sender: "owner",
           body: input.body,
@@ -325,13 +353,14 @@ const reply = procedures.reply
       },
       now,
     );
-    return detail;
+    publishMove(context, result, stateChanged);
+    return result.detail;
   });
 
 const takeOver = procedures.takeOver
   .use(requireWorkspace)
   .handler(async ({ context, input, errors }) => {
-    const { detail } = await moveConversation(
+    const result = await moveConversation(
       context,
       input.id,
       {
@@ -343,14 +372,15 @@ const takeOver = procedures.takeOver
         messages: [takeoverMessage(context.session)],
       }),
     );
-    return detail;
+    publishMove(context, result, true);
+    return result.detail;
   });
 
 const close = procedures.close
   .use(requireWorkspace)
   .handler(async ({ context, input, errors }) => {
     const now = new Date();
-    const { detail } = await moveConversation(
+    const result = await moveConversation(
       context,
       input.id,
       {
@@ -364,7 +394,8 @@ const close = procedures.close
       }),
       now,
     );
-    return detail;
+    publishMove(context, result, true);
+    return result.detail;
   });
 
 const markRead = procedures.markRead

@@ -29,7 +29,7 @@ import { revertFields } from "./autosave-queue";
 import { DomainsSection } from "./domains-section";
 import { InstallSection } from "./install-section";
 import { KnowledgeSection } from "./knowledge-section";
-import { MOCK_SUGGESTED_QUESTIONS, mockKnowledgeSources } from "./mock-data";
+import { MOCK_SUGGESTED_QUESTIONS } from "./mock-data";
 import { SaveStatus } from "./save-status";
 import { SetupChecklist } from "./setup-checklist";
 import { useAutosave } from "./use-autosave";
@@ -62,7 +62,8 @@ function textError(schema: typeof agentNameSchema, value: string) {
  * other readers follow along; a save that fails goes back to the last
  * confirmed value there, while the form keeps what the owner chose. Each
  * response writes only the fields its request saved, so no response undoes
- * another. Knowledge sources and suggested questions are still mock data.
+ * another. Knowledge sources save as their own requests; suggested
+ * questions are still mock data.
  */
 export function WidgetSettings() {
   const queryClient = useQueryClient();
@@ -77,8 +78,9 @@ export function WidgetSettings() {
   // Local values drive the form and the preview instantly; the cache follows
   // as edits are sent.
   const [values, setValues] = useState(() => pickValues(settings));
-  // Mock until the knowledge base procedures land (milestone 3).
-  const [sources, setSources] = useState(mockKnowledgeSources);
+  const { data: sources } = useSuspenseQuery(
+    orpc.dashboard.knowledge.list.queryOptions(),
+  );
   const previewSheet = useRef<HTMLDivElement>(null);
   // Mock: copying the snippet stands in for the widget's first load on a site.
   const [snippetCopied, setSnippetCopied] = useState(false);
@@ -139,7 +141,7 @@ export function WidgetSettings() {
     return () => accent.preview(null);
   }, [accent, values.color]);
 
-  // "Agent on" also needs a Ready source; sources are mock until milestone 3.
+  // "Agent on" also needs a Ready source (none until ingestion lands).
   const hasReadySource = sources.some((source) => source.status === "ready");
   const agentOn = values.agentEnabled && hasReadySource;
   const errors = {
@@ -281,7 +283,7 @@ export function WidgetSettings() {
             onPositionChange={(position) => editChoice({ position })}
             onGreetingChange={(greeting) => editText("greeting", greeting)}
           />
-          <KnowledgeSection sources={sources} onSourcesChange={setSources} />
+          <KnowledgeSection />
           <DomainsSection
             domains={settings.allowedDomains}
             onSaved={({ allowedDomains }) =>

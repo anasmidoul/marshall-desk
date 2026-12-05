@@ -15,13 +15,39 @@ import type { HostDetails } from "./host";
 
 export type VisitorSessionState =
   | { status: "connecting" }
-  | { status: "ready"; visitorId: string; conversationId: string | null }
+  | {
+      status: "ready";
+      visitorId: string;
+      /** From the token's `wid`: names the conversation room. */
+      workspaceId: string;
+      conversationId: string | null;
+    }
   /** The site isn't an allowed domain, or the widget is gone: show nothing. */
   | { status: "refused" }
   | { status: "error" };
 
 const REFRESH_BEFORE_MS = 60_000;
 const MIN_REFRESH_DELAY_MS = 5_000;
+/** A realtime (re)connect gets a token valid for at least this long. */
+const REALTIME_MIN_VALIDITY_MS = 120_000;
+
+type VisitorToken = { token: string; expiresAt: string };
+
+/**
+ * Reads the workspace ID (`wid`) out of a visitor JWT's payload. Unverified:
+ * the browser only needs it to name its room; the Worker checks the token.
+ */
+function readWorkspaceId(token: string): string | undefined {
+  try {
+    const payload = token.split(".")[1];
+    if (!payload) return undefined;
+    const json = atob(payload.replace(/-/g, "+").replace(/_/g, "/"));
+    const { wid } = JSON.parse(json) as { wid?: unknown };
+    return typeof wid === "string" && wid !== "" ? wid : undefined;
+  } catch {
+    return undefined;
+  }
+}
 
 const memoryStorage = new Map<string, string>();
 
@@ -56,6 +82,7 @@ export class VisitorSession {
   private readonly listeners = new Set<() => void>();
   private refreshTimer: ReturnType<typeof setTimeout> | undefined;
   private inFlight: Promise<void> | null = null;
+  private token: VisitorToken | null = null;
   private readonly storageKey: string;
 
   constructor(private readonly options: VisitorSessionOptions) {
@@ -84,18 +111,32 @@ export class VisitorSession {
     return this.inFlight;
   };
 
+  /**
+   * The visitor JWT for a realtime (re)connect, refreshed first when it
+   * expires within two minutes. Rejects with an Error (partysocket needs one).
+   */
+  getRealtimeToken = async (): Promise<string> => {
+    const expiresSoon = (token: VisitorToken | null) =>
+      !token ||
+      Date.parse(token.expiresAt) - Date.now() < REALTIME_MIN_VALIDITY_MS;
+    if (expiresSoon(this.token)) await this.connect();
+    const token = this.token;
+    if (!token || Date.parse(token.expiresAt) <= Date.now()) {
+      throw new Error("No visitor session for realtime.");
+    }
+    return token.token;
+  };
+
   /** A new conversation started (the server reissued the token for it). */
-  setConversation(
-    conversationId: string,
-    token: { token: string; expiresAt: string },
-  ) {
+  setConversation(conversationId: string, token: VisitorToken) {
     this.applyToken(token);
     if (this.state.status === "ready") {
       this.set({ ...this.state, conversationId });
     }
   }
 
-  private applyToken(token: { token: string; expiresAt: string }) {
+  private applyToken(token: VisitorToken) {
+    this.token = token;
     setVisitorToken(token);
     clearTimeout(this.refreshTimer);
     const delay = Math.max(
@@ -122,12 +163,15 @@ export class VisitorSession {
           referrer: host.referrer?.slice(0, 2000),
         },
       });
+      const workspaceId = readWorkspaceId(session.token);
+      if (!workspaceId) throw new Error("The visitor token has no workspace.");
       writeKey(this.storageKey, session.visitorKey);
       this.applyToken(session);
       setVisitorTokenRefresher(this.connect);
       this.set({
         status: "ready",
         visitorId: session.visitorId,
+        workspaceId,
         conversationId: session.conversationId,
       });
     } catch (error) {
@@ -136,6 +180,7 @@ export class VisitorSession {
         (error.code === "ORIGIN_NOT_ALLOWED" ||
           error.code === "WIDGET_NOT_FOUND")
       ) {
+        this.token = null;
         setVisitorToken(null);
         setVisitorTokenRefresher(null);
         this.set({ status: "refused" });

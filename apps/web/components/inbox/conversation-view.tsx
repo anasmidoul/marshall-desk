@@ -16,6 +16,7 @@ import { ConversationThread } from "@/components/inbox/conversation-thread";
 import { STATE_LABELS } from "@/components/inbox/format";
 import type { Conversation } from "@/components/inbox/model";
 import { ReplyComposer } from "@/components/inbox/reply-composer";
+import type { OwnerTyping } from "@/components/inbox/use-conversation-room";
 import type { InboxActions } from "@/components/inbox/use-inbox";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -148,9 +149,12 @@ export function ConversationView({
   actions,
   onBack,
   detailsToggle,
+  ownerTyping,
 }: {
   conversation: Conversation;
   actions: InboxActions;
+  /** The owner's typing, sent to the visitor. */
+  ownerTyping?: OwnerTyping;
   /** Phones: back to the list. */
   onBack?: () => void;
   /** The button that shows visitor details (pane toggle or sheet trigger). */
@@ -208,6 +212,7 @@ export function ConversationView({
       <ReplyComposer
         key={conversation.id}
         conversation={conversation}
+        typing={ownerTyping}
         onSend={(body) => actions.sendReply(conversation.id, body)}
         notice={
           <>

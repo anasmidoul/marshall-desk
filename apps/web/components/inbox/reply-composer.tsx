@@ -7,6 +7,7 @@ import { useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useAgent } from "@/components/inbox/agent-context";
 import { useIsMac } from "@/components/inbox/hooks";
 import type { Conversation } from "@/components/inbox/model";
+import type { OwnerTyping } from "@/components/inbox/use-conversation-room";
 import {
   InputGroup,
   InputGroupAddon,
@@ -29,8 +30,11 @@ export function ReplyComposer({
   conversation,
   onSend,
   notice,
+  typing,
 }: {
   conversation: Conversation;
+  /** Tells the visitor the owner is typing (the conversation room). */
+  typing?: OwnerTyping;
   /** Resolves once the reply is saved; rejects when it isn't. */
   onSend: (body: string) => Promise<void>;
   /** Shown above the reply box: why this conversation needs the owner, or what went wrong. */
@@ -67,11 +71,19 @@ export function ReplyComposer({
     event?.preventDefault();
     if (!canSend) return;
     const sent = text;
+    typing?.stop();
     setSending(true);
     try {
       await onSend(sent.trim());
-      // Keep anything typed while the send was in flight.
-      setText((current) => (current === sent ? "" : current));
+      // Keep only what was typed after the sent text while the send was in
+      // flight, so sending again doesn't repeat it.
+      setText((current) =>
+        current === sent
+          ? ""
+          : current.startsWith(sent)
+            ? current.slice(sent.length).trimStart()
+            : current,
+      );
     } catch {
       // The view shows why; the draft stays for another try.
     } finally {
@@ -111,7 +123,12 @@ export function ReplyComposer({
           value={text}
           rows={2}
           className="max-h-48 min-h-16"
-          onChange={(event) => setText(event.target.value)}
+          onChange={(event) => {
+            setText(event.target.value);
+            if (event.target.value.trim()) typing?.keystroke();
+            else typing?.stop();
+          }}
+          onBlur={() => typing?.stop()}
           onKeyDown={(event) => {
             if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
               event.preventDefault();

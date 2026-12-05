@@ -29,9 +29,6 @@ export const CONVERSATION_PARAM = "conversation";
 
 export type InboxTab = "open" | "waiting" | "closed";
 
-// STOPGAP(PR3): polling until realtime
-const POLLING = { refetchInterval: 4000, refetchOnWindowFocus: true } as const;
-
 /** Waiting first (it needs the owner), then newest activity first. */
 export function sortConversations(conversations: Conversation[]) {
   return [...conversations].sort((a, b) => {
@@ -128,8 +125,9 @@ export function useInboxConversations() {
   const listKey = orpc.dashboard.conversations.list.queryKey();
 
   const { data: conversations } = useSuspenseQuery({
+    // Realtime events patch it; a reconnect refetches it (DashboardRealtimeProvider).
     ...orpc.dashboard.conversations.list.queryOptions(),
-    ...POLLING,
+    refetchOnWindowFocus: false,
     select: toConversations,
   });
 
@@ -236,7 +234,7 @@ export function useConversationHistory(id: string | null) {
     ...orpc.dashboard.conversations.get.queryOptions({
       input: id ? { id } : skipToken,
     }),
-    ...POLLING,
+    refetchOnWindowFocus: false,
     select: detailToConversation,
   });
   return data?.id === id ? data : null;
