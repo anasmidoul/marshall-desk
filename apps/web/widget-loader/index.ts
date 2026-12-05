@@ -75,7 +75,7 @@ function createWidget(origin: string, widgetKey: string) {
     ref: document.referrer,
   });
   iframe.src = `${origin}/embed/${encodeURIComponent(widgetKey)}#${hash}`;
-  iframe.title = "Chat messages";
+  iframe.title = "Messages";
   iframe.setAttribute(IFRAME_ATTRIBUTE, "");
 
   const isPhone = () => window.innerWidth <= PHONE_MAX_WIDTH;

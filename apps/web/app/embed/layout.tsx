@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import { EmbedLightTheme } from "@/components/embed/embed-light-theme";
 
 export const metadata: Metadata = {
-  title: "Chat",
+  title: "Messages",
   robots: { index: false, follow: false },
 };
 

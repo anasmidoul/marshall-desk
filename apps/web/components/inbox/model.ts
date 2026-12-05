@@ -94,7 +94,9 @@ export function detailToConversation(detail: ConversationDetail): Conversation {
 }
 
 /** A detail without its history: the list entry it replaces. */
-export function toSummary(detail: ConversationDetail): ConversationSummary {
+export function toSummary(
+  detail: ConversationDetail | ConversationSummary,
+): ConversationSummary {
   return {
     id: detail.id,
     state: detail.state,
@@ -105,5 +107,49 @@ export function toSummary(detail: ConversationDetail): ConversationSummary {
     latestMessage: detail.latestMessage,
     unread: detail.unread,
     messageCount: detail.messageCount,
+  };
+}
+
+const byTime = (a: { createdAt: string }, b: { createdAt: string }) =>
+  Date.parse(a.createdAt) - Date.parse(b.createdAt);
+
+const later = (a: string, b: string) => (Date.parse(b) > Date.parse(a) ? b : a);
+
+/**
+ * Folds a fresh detail (an action's response) into the cached one without
+ * losing what a refetch may have added meanwhile: messages are united by id,
+ * activity and counts never move backwards. State and flags come from `next`.
+ */
+export function mergeDetail(
+  current: ConversationDetail | undefined,
+  next: ConversationDetail,
+): ConversationDetail {
+  if (!current || current.id !== next.id) return next;
+  const messages = new Map(current.messages.map((m) => [m.id, m]));
+  for (const message of next.messages) messages.set(message.id, message);
+  return {
+    ...mergeSummary(current, next),
+    messages: [...messages.values()].sort(
+      (a, b) => byTime(a, b) || a.id.localeCompare(b.id),
+    ),
+  };
+}
+
+/** Folds a fresh summary into the cached list entry; see `mergeDetail`. */
+export function mergeSummary(
+  current: ConversationSummary,
+  next: ConversationSummary,
+): ConversationSummary {
+  const latestMessage =
+    current.latestMessage &&
+    (!next.latestMessage ||
+      byTime(next.latestMessage, current.latestMessage) < 0)
+      ? current.latestMessage
+      : next.latestMessage;
+  return {
+    ...toSummary(next),
+    lastActivityAt: later(current.lastActivityAt, next.lastActivityAt),
+    latestMessage,
+    messageCount: Math.max(current.messageCount, next.messageCount),
   };
 }

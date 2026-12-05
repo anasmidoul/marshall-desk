@@ -6,7 +6,7 @@ import { verifyVisitorToken } from "./tokens";
 
 function unauthorized() {
   return new ORPCError("VISITOR_UNAUTHORIZED", {
-    message: "Your chat session expired. Reload to continue.",
+    message: "This conversation expired. Reload to continue.",
   });
 }
 

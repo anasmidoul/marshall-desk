@@ -66,10 +66,12 @@ export function ReplyComposer({
   async function send(event?: FormEvent) {
     event?.preventDefault();
     if (!canSend) return;
+    const sent = text;
     setSending(true);
     try {
-      await onSend(text.trim());
-      setText("");
+      await onSend(sent.trim());
+      // Keep anything typed while the send was in flight.
+      setText((current) => (current === sent ? "" : current));
     } catch {
       // The view shows why; the draft stays for another try.
     } finally {

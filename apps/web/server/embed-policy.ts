@@ -9,8 +9,8 @@
 //    loader-reported host origin or the embed page's Referer origin is not
 //    allowed.
 //
-// Real domains must be served over https; localhost may use http or https on
-// any port.
+// Real domains must be served over https on the default port; localhost may
+// use http or https on any port.
 
 const LOCALHOST = "localhost";
 
@@ -29,7 +29,12 @@ export function isAllowedEmbedOrigin(
   if (url.hostname === LOCALHOST) {
     return url.protocol === "http:" || url.protocol === "https:";
   }
-  return url.protocol === "https:" && allowedHostnames.includes(url.hostname);
+  // The default port only, as `https://<host>` in frame-ancestors allows.
+  return (
+    url.protocol === "https:" &&
+    url.port === "" &&
+    allowedHostnames.includes(url.hostname)
+  );
 }
 
 /**

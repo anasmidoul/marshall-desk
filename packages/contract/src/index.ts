@@ -288,7 +288,7 @@ export const widgetConversationSchema = z.object({
 
 const visitorErrors = {
   VISITOR_UNAUTHORIZED: {
-    message: "Your chat session expired. Reload to continue.",
+    message: "This conversation expired. Reload to continue.",
   },
 } as const;
 

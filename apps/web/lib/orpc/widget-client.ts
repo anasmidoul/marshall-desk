@@ -41,6 +41,9 @@ const link = new RPCLink({
   },
   headers: (): Record<string, string> =>
     visitorToken ? { authorization: `Bearer ${visitorToken.token}` } : {},
+  // Same origin as the dashboard: without this, fetch would attach the
+  // owner's session cookie to visitor calls.
+  fetch: (url, init) => globalThis.fetch(url, { ...init, credentials: "omit" }),
   interceptors: [
     async ({ next, path }) => {
       try {

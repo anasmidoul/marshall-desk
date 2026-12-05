@@ -123,7 +123,7 @@ describe("visitor message", () => {
 describe("talk to a human", () => {
   it("is offered only while the agent is on and the conversation is with it", () => {
     expect(canRequestHuman({ agentOn: true, state: "agent" })).toBe(true);
-    expect(canRequestHuman({ agentOn: true, state: null })).toBe(true);
+    expect(canRequestHuman({ agentOn: true, state: null })).toBe(false);
     expect(canRequestHuman({ agentOn: false, state: "agent" })).toBe(false);
     expect(canRequestHuman({ agentOn: false, state: null })).toBe(false);
     expect(canRequestHuman({ agentOn: true, state: "waiting" })).toBe(false);

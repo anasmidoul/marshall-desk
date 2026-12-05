@@ -118,10 +118,14 @@ export function visitorMessage(from: ConversationState | null): {
   return { startsNewConversation: from === null || from === "closed" };
 }
 
-/** "Talk to a human" is offered only while the agent is on and the conversation is with it. */
+/**
+ * "Talk to a human" is offered only while the agent is on and the
+ * conversation is with it. Before the first message (`null`) there is no
+ * conversation to hand off.
+ */
 export function canRequestHuman(input: {
   agentOn: boolean;
   state: ConversationState | null;
 }): boolean {
-  return input.agentOn && (input.state === null || input.state === "agent");
+  return input.agentOn && input.state === "agent";
 }

@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 
 import { auth } from "@/lib/auth/server";
-import { embedContentSecurityPolicy } from "@/server/embed-csp";
+import { embedPolicy } from "@/server/embed-csp";
 
 // Redirect convenience only: every page and procedure re-checks the session.
 // Besides redirecting signed-out requests to /auth/sign-in, the Neon Auth
@@ -19,10 +19,20 @@ export default async function proxy(request: NextRequest) {
     // The widget iframe: no auth, but it may only be framed by the
     // workspace's allowed domains (server/embed-policy.ts). Never
     // X-Frame-Options: it can't list several origins.
+    const policy = await embedPolicy(embed[1]);
+    if (policy.unknownKey) {
+      return new NextResponse("Not found", {
+        status: 404,
+        headers: {
+          "Content-Security-Policy": policy.contentSecurityPolicy,
+          "Content-Type": "text/plain; charset=utf-8",
+        },
+      });
+    }
     const response = NextResponse.next();
     response.headers.set(
       "Content-Security-Policy",
-      await embedContentSecurityPolicy(embed[1]),
+      policy.contentSecurityPolicy,
     );
     return response;
   }

@@ -193,6 +193,9 @@ export function EmbedWidget({ widgetKey, referrerOrigin }: EmbedWidgetProps) {
     }),
   );
 
+  // One message in flight at a time: the composer and the suggested
+  // questions both wait for the current send.
+  const canSend = state.status === "ready" && !sendMessage.isPending;
   const send = (body: string) => sendMessage.mutateAsync({ body });
 
   if (refused) return null;
@@ -240,7 +243,7 @@ export function EmbedWidget({ widgetKey, referrerOrigin }: EmbedWidgetProps) {
               identity={identity}
               greeting={config.greeting}
               suggestedQuestions={config.suggestedQuestions}
-              state={state}
+              canSend={canSend}
               data={conversation.data}
               pendingBody={
                 sendMessage.isPending ? sendMessage.variables.body : null
@@ -273,7 +276,7 @@ export function EmbedWidget({ widgetKey, referrerOrigin }: EmbedWidgetProps) {
               ) : (
                 <WidgetComposer
                   textareaRef={textareaRef}
-                  disabled={state.status !== "ready"}
+                  disabled={!canSend}
                   placeholder={
                     conversation.data?.conversation?.state === "closed"
                       ? "Write to start a new conversation…"
@@ -306,7 +309,7 @@ function EmbedConversation({
   identity,
   greeting,
   suggestedQuestions,
-  state,
+  canSend,
   data,
   pendingBody,
   sendFailed,
@@ -315,7 +318,7 @@ function EmbedConversation({
   identity: WidgetIdentity;
   greeting: string;
   suggestedQuestions: string[];
-  state: VisitorSessionState;
+  canSend: boolean;
   data: ConversationData;
   pendingBody: string | null;
   sendFailed: boolean;
@@ -377,7 +380,7 @@ function EmbedConversation({
         <WidgetSuggestedQuestions
           questions={identity.agentOn ? suggestedQuestions : []}
           onSelect={
-            state.status === "ready"
+            canSend
               ? (question) => void onSend(question).catch(() => {})
               : undefined
           }

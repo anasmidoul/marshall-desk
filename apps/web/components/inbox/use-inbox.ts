@@ -17,8 +17,9 @@ import { useCallback, useState } from "react";
 
 import {
   detailToConversation,
+  mergeDetail,
+  mergeSummary,
   toConversation,
-  toSummary,
   type Conversation,
 } from "@/components/inbox/model";
 import { orpc } from "@/lib/orpc/client";
@@ -142,11 +143,11 @@ export function useInboxConversations() {
         orpc.dashboard.conversations.get.queryKey({
           input: { id: detail.id },
         }),
-        detail,
+        (current) => mergeDetail(current, detail),
       );
       queryClient.setQueryData(listKey, (list) =>
         list?.map((summary) =>
-          summary.id === detail.id ? toSummary(detail) : summary,
+          summary.id === detail.id ? mergeSummary(summary, detail) : summary,
         ),
       );
     },
@@ -165,10 +166,25 @@ export function useInboxConversations() {
     [queryClient, listKey],
   );
 
+  // Conversations with an action in flight: an action in one doesn't
+  // disable the others.
+  const [pendingIds, setPendingIds] = useState<ReadonlySet<string>>(
+    () => new Set(),
+  );
   const mutationCallbacks = {
-    onMutate: () => setError(null),
+    onMutate: ({ id }: { id: string }) => {
+      setError(null);
+      setPendingIds((ids) => new Set(ids).add(id));
+    },
     onSuccess: store,
     onError,
+    onSettled: (_data: unknown, _error: unknown, { id }: { id: string }) => {
+      setPendingIds((ids) => {
+        const next = new Set(ids);
+        next.delete(id);
+        return next;
+      });
+    },
   };
   const reply = useMutation(
     orpc.dashboard.conversations.reply.mutationOptions(mutationCallbacks),
@@ -206,7 +222,8 @@ export function useInboxConversations() {
     sendReply: async (id: string, body: string) => {
       await reply.mutateAsync({ id, body });
     },
-    pending: reply.isPending || takeOver.isPending || close.isPending,
+    /** Whether an action on this conversation is in flight. */
+    isPending: (id: string) => pendingIds.has(id),
     error,
   };
 

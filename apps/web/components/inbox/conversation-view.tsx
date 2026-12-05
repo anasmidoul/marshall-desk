@@ -61,7 +61,7 @@ function StateActions({
           variant="secondary"
           label="Take over"
           tooltip={`Reply yourself; ${agent.name} stops answering`}
-          disabled={actions.pending}
+          disabled={actions.isPending(id)}
           onClick={() => actions.takeOver(id)}
         >
           <UserRoundCheckIcon data-icon="inline-start" />
@@ -72,7 +72,7 @@ function StateActions({
       <ToolbarButton
         variant="outline"
         label="Close conversation"
-        disabled={actions.pending}
+        disabled={actions.isPending(id)}
         onClick={() => actions.close(id)}
       >
         <CircleCheckIcon data-icon="inline-start" />
@@ -215,7 +215,7 @@ export function ConversationView({
             {conversation.state === "waiting" && (
               <WaitingBanner
                 conversation={conversation}
-                pending={actions.pending}
+                pending={actions.isPending(conversation.id)}
                 onTakeOver={() => actions.takeOver(conversation.id)}
               />
             )}
