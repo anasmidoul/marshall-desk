@@ -106,7 +106,7 @@ All model calls go to OpenAI directly ([ADR 0008](adr/0008-all-model-calls-go-to
 | Concern | Choice | Notes |
 | --- | --- | --- |
 | Server | `partyserver` on Cloudflare Workers + Durable Objects | Deployed with `wrangler`; config in `apps/realtime/wrangler.jsonc` (`nodejs_compat`, Durable Object bindings and migrations written by hand). Free plan: SQLite-backed Durable Objects (`new_sqlite_classes`) |
-| Dev Worker | `milo-realtime-dev` at `https://milo-realtime-dev.marshal-desk-realtime.workers.dev` | `wrangler deploy --env dev`. Used by the Development branch's ingestion function and by local end-to-end checks; the production Worker is deployed at launch. See [apps/realtime/README.md](../apps/realtime/README.md) |
+| Dev Worker | `milo-realtime-dev` at `https://milo-realtime-dev.<your-subdomain>.workers.dev` | `wrangler deploy --env dev`. Used by the Development branch's ingestion function and by local end-to-end checks. See [apps/realtime/README.md](../apps/realtime/README.md) |
 | Client | `partysocket` 1.3.x (`usePartySocket` in `apps/web/lib/realtime/use-room.ts`) | The `query` function fetches a fresh room ticket or visitor JWT on every (re)connect and must reject with a real `Error` (issue #434) |
 | Docs | https://github.com/cloudflare/partykit | docs.partykit.io covers the shut-down hosted platform; its `partykit/server` API no longer applies |
 

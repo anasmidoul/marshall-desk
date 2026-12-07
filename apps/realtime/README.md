@@ -34,8 +34,8 @@ Tests: `pnpm --filter @milo/realtime test`.
 A Neon Function can't reach localhost, so the ingestion function on the Development branch publishes to the dev Worker. To check ingestion end to end, point the local web app at the dev Worker too:
 
 ```
-NEXT_PUBLIC_REALTIME_HOST=milo-realtime-dev.marshal-desk-realtime.workers.dev
-REALTIME_PUBLISH_URL=https://milo-realtime-dev.marshal-desk-realtime.workers.dev
+NEXT_PUBLIC_REALTIME_HOST=milo-realtime-dev.<your-subdomain>.workers.dev
+REALTIME_PUBLISH_URL=https://milo-realtime-dev.<your-subdomain>.workers.dev
 ```
 
 ## Deployment
@@ -43,7 +43,7 @@ REALTIME_PUBLISH_URL=https://milo-realtime-dev.marshal-desk-realtime.workers.dev
 | | Dev | Production |
 | --- | --- | --- |
 | Worker | `milo-realtime-dev` ("Milo Realtime Dev") | The top-level config (`milo-realtime`) |
-| URL | `https://milo-realtime-dev.marshal-desk-realtime.workers.dev` | `https://milo-realtime.marshal-desk-realtime.workers.dev` (`APP_ORIGIN` `https://milo-support.vercel.app`) |
+| URL | `https://milo-realtime-dev.<your-subdomain>.workers.dev` | `https://milo-realtime.<your-subdomain>.workers.dev` |
 | Deploy | `wrangler deploy --env dev` from `apps/realtime` | `wrangler deploy` from `apps/realtime` |
 | Secrets | `wrangler secret put <NAME> --env dev` | `wrangler secret put <NAME>` |
 

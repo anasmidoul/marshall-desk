@@ -399,8 +399,8 @@ The embedding column is `Unsupported("vector(1536)")` in Prisma. Chunk inserts a
 
 - Neon branches: **development** and **production** only, no per-preview branches. Buckets branch along with the database. Migrations run on development first.
 - Vercel functions and Neon both run in Frankfurt. The API route allows up to 60 seconds so the agent pipeline can finish in `after()`.
-- Neon service configuration lives in `neon.ts` and is applied with `neon deploy`; the Neon Data API is turned off and there is no AI Gateway. The `ingest` function is deployed to the development branch only for now. Cloudflare configuration lives in `wrangler.jsonc`.
-- Realtime has a dev Worker (`wrangler deploy --env dev`), used by the development branch's ingestion function and by local end-to-end checks, since a Neon Function can't reach localhost. The production Worker is deployed at launch ([apps/realtime/README.md](apps/realtime/README.md)).
+- Neon service configuration lives in `neon.ts` and is applied with `neon deploy`; the Neon Data API is turned off and there is no AI Gateway. The `ingest` function runs on both branches, each publishing to its own Worker. Cloudflare configuration lives in `wrangler.jsonc`.
+- Realtime has a dev Worker (`wrangler deploy --env dev`), used by the development branch's ingestion function and by local end-to-end checks, since a Neon Function can't reach localhost. The production Worker serves the deployed app ([apps/realtime/README.md](apps/realtime/README.md)).
 - Observability is Vercel, Neon and Cloudflare logs only; no error tracking or analytics service.
 
 ### Automated tests
