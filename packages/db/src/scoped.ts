@@ -380,8 +380,15 @@ export type WorkspaceDb = Readonly<{
   ) => Promise<T>;
 }>;
 
-/** Interactive transaction limits, in milliseconds. */
-export type TransactionOptions = { timeout?: number; maxWait?: number };
+/**
+ * Interactive transaction options: limits in milliseconds, and Serializable
+ * isolation where a read-then-write must not race (allowed domains).
+ */
+export type TransactionOptions = {
+  timeout?: number;
+  maxWait?: number;
+  isolationLevel?: "Serializable";
+};
 
 /** The scoped client inside a transaction: the same delegates, no `transaction`. */
 export type WorkspaceTx = Omit<WorkspaceDb, "transaction">;

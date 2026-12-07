@@ -156,6 +156,15 @@ function isUniqueViolation(error: unknown): boolean {
   );
 }
 
+function isSerializationFailure(error: unknown): boolean {
+  return (
+    typeof error === "object" &&
+    error !== null &&
+    "code" in error &&
+    error.code === "P2034"
+  );
+}
+
 const addDomain = base.dashboard.domains.add
   .use(requireWorkspace)
   .handler(async ({ context, input, errors }) => {
@@ -164,22 +173,38 @@ const addDomain = base.dashboard.domains.add
     // localhost is always allowed, so it is "already on the list".
     if (hostname === LOCALHOST) throw errors.DOMAIN_EXISTS();
 
-    const existing = await context.db.allowedDomain.findMany({
-      select: { hostname: true },
-    });
-    if (existing.some((domain) => domain.hostname === hostname)) {
-      throw errors.DOMAIN_EXISTS();
-    }
-    if (existing.length >= WIDGET_LIMITS.allowedDomains) {
-      throw errors.DOMAIN_LIMIT();
-    }
     try {
-      await context.db.allowedDomain.create({
-        data: { workspaceId: context.workspaceId, hostname },
-      });
+      await context.db.transaction(
+        async (tx) => {
+          const existing = await tx.allowedDomain.findMany({
+            select: { hostname: true },
+          });
+          if (existing.some((domain) => domain.hostname === hostname)) {
+            throw errors.DOMAIN_EXISTS();
+          }
+          if (existing.length >= WIDGET_LIMITS.allowedDomains) {
+            throw errors.DOMAIN_LIMIT();
+          }
+          await tx.allowedDomain.create({
+            data: { workspaceId: context.workspaceId, hostname },
+          });
+        },
+        { isolationLevel: "Serializable" },
+      );
     } catch (error) {
       // A concurrent add of the same hostname won the race.
       if (isUniqueViolation(error)) throw errors.DOMAIN_EXISTS();
+      if (isSerializationFailure(error)) {
+        const current = await context.db.allowedDomain.findMany({
+          select: { hostname: true },
+        });
+        if (current.some((domain) => domain.hostname === hostname)) {
+          throw errors.DOMAIN_EXISTS();
+        }
+        if (current.length >= WIDGET_LIMITS.allowedDomains) {
+          throw errors.DOMAIN_LIMIT();
+        }
+      }
       throw error;
     }
     return loadSettings(context.db, context.workspaceId, context.storage);
