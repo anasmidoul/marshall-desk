@@ -14,3 +14,9 @@ Run once before the first production deploy, in this order, from the repo root. 
 Create `app_runtime` only through `sql/app-role.sql`. A role made in the Neon Console or API is a member of `neon_superuser`, and the script refuses to run against one.
 
 Later migrations: step 1 only. Default privileges grant `app_runtime` access to new tables, sequences and types. Re-run step 2 to rotate the app role's password, then update `DATABASE_URL`.
+
+## TypedSQL and vectors
+
+- Queries live in `prisma/sql/*.sql` (file names are the function names) and each takes the workspace ID as `$1`. They are called only through the scoped client's `db.chunks.*` wrappers in `src/scoped.ts`, which bind the workspace.
+- `pnpm --filter @marshal-desk/db generate` runs `prisma generate --sql`, which connects to a database to describe the queries: `DIRECT_URL`, or the app role's `DATABASE_URL` where only that exists (a Vercel build). `postinstall` runs plain `prisma generate`, which deletes the generated `sql/` folder: run `generate` again after an install.
+- The `vector` extension and the HNSW index on `chunks.embedding` are hand-written migrations. Prisma's differ doesn't know HNSW: if `migrate dev` proposes `DROP INDEX "chunks_embedding_hnsw_idx"`, delete that line from the generated migration.

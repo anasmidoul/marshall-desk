@@ -11,7 +11,10 @@ type AgentSwitchSectionProps = {
   onAgentEnabledChange: (enabled: boolean) => void;
 };
 
-/** The agent on/off switch, beside the page title. */
+/**
+ * The agent on/off switch: the first card of the settings column, so the
+ * agent's state is the first thing the owner sees.
+ */
 export function AgentSwitchSection({
   agentEnabled,
   hasReadySource,
@@ -19,16 +22,22 @@ export function AgentSwitchSection({
 }: AgentSwitchSectionProps) {
   const on = agentEnabled && hasReadySource;
   const { title, hint } = !agentEnabled
-    ? { title: "Agent is off", hint: "Visitors reach you directly." }
+    ? {
+        title: "Agent is off",
+        hint: "New conversations go straight to you. Turn it on to answer visitors from your knowledge base.",
+      }
     : hasReadySource
-      ? { title: "Agent is on", hint: "It answers from your knowledge base." }
+      ? {
+          title: "Agent is on",
+          hint: "It answers visitors from your knowledge base and hands over to you when it can't. Turn it off to reply yourself.",
+        }
       : {
           title: "Agent is waiting",
-          hint: "It turns on once a source is Ready.",
+          hint: "It turns on once a knowledge source is Ready. Until then, conversations go straight to you.",
         };
 
   return (
-    <Card size="sm" className="flex-row items-center gap-3 px-4">
+    <Card className="flex-row items-center gap-4 px-(--card-spacing)">
       <span
         aria-hidden
         className={cn(
@@ -44,7 +53,10 @@ export function AgentSwitchSection({
         <p id="agent-switch-label" className="font-medium">
           {title}
         </p>
-        <p id="agent-switch-hint" className="text-xs text-muted-foreground">
+        <p
+          id="agent-switch-hint"
+          className="text-sm text-pretty text-muted-foreground"
+        >
           {hint}
         </p>
       </div>

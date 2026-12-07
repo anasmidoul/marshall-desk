@@ -11,6 +11,7 @@ import {
   useCallback,
   useEffect,
   useId,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -37,6 +38,10 @@ import {
   type WidgetIdentity,
 } from "@/components/widget/widget-panel";
 import { widgetOrpc } from "@/lib/orpc/widget-client";
+import {
+  unsavedReplies,
+  type StreamingReply,
+} from "@/lib/realtime/streaming-replies";
 import { cn } from "@/lib/utils";
 
 import { playChime, unlockChime } from "./chime";
@@ -52,6 +57,26 @@ import {
   type ConversationData,
 } from "./use-live-conversation";
 import { VisitorSession, type VisitorSessionState } from "./visitor-session";
+
+/** Within this many pixels of the bottom, a growing reply keeps the view pinned there. */
+const PINNED_PX = 48;
+
+/** A streaming reply as the message it will become. */
+function streamingMessage(
+  reply: StreamingReply,
+  conversationId: string,
+): ConversationData["messages"][number] {
+  return {
+    id: reply.messageId,
+    conversationId,
+    sender: "agent",
+    body: reply.text,
+    createdAt: new Date(reply.startedAt).toISOString(),
+    authorName: null,
+    event: null,
+    chunkCount: 0,
+  };
+}
 
 /** Matches the panel's exit transition (duration-200). */
 const CLOSE_MS = 200;
@@ -330,6 +355,7 @@ export function EmbedWidget({ widgetKey, referrerOrigin }: EmbedWidgetProps) {
               }
               sendFailed={sendMessage.isError}
               ownerTyping={live.ownerTyping}
+              streamingReplies={live.streamingReplies}
               onSend={send}
             />
             <div className="flex shrink-0 flex-col gap-2 border-t p-3">
@@ -407,6 +433,7 @@ function EmbedConversation({
   pendingBody,
   sendFailed,
   ownerTyping,
+  streamingReplies,
   onSend,
 }: {
   identity: WidgetIdentity;
@@ -418,6 +445,8 @@ function EmbedConversation({
   sendFailed: boolean;
   /** The owner is typing in this conversation. */
   ownerTyping: boolean;
+  /** The agent's replies being written (realtime). */
+  streamingReplies: StreamingReply[];
   onSend: (body: string) => Promise<unknown>;
 }) {
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -435,6 +464,15 @@ function EmbedConversation({
       )?.authorName ?? "Someone")
     : null;
 
+  // Bubbles of replies being written; the saved message replaces each one
+  // (same key, same place), so it never shows twice. Only while the agent
+  // has the conversation.
+  const replies =
+    data?.conversation?.state === "agent"
+      ? unsavedReplies(streamingReplies, messages)
+      : [];
+  const streamedText = replies.map((reply) => reply.text).join("\u0000");
+
   // Keep the newest message in view.
   const lastId = messages.at(-1)?.id;
   useEffect(() => {
@@ -442,25 +480,49 @@ function EmbedConversation({
     if (element) element.scrollTop = element.scrollHeight;
   }, [lastId, pendingBody, sendFailed, typingName]);
 
+  // While a reply grows, stay at the bottom unless the visitor scrolled up.
+  const pinned = useRef(true);
+  useLayoutEffect(() => {
+    const element = scrollRef.current;
+    if (element && pinned.current) element.scrollTop = element.scrollHeight;
+  }, [streamedText, replies.length]);
+
   return (
     <div
       ref={scrollRef}
       role="log"
       aria-live="polite"
       aria-relevant="additions"
+      onScroll={(event) => {
+        const element = event.currentTarget;
+        pinned.current =
+          element.scrollHeight - element.scrollTop - element.clientHeight <
+          PINNED_PX;
+      }}
       className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-contain p-4"
     >
       {identity.agentOn && <WidgetKnowledgeNote />}
 
       {started ? (
-        messages.map((message, index) => (
-          <WidgetConversationMessage
-            key={message.id}
-            message={message}
-            isGreeting={index === 0 && message.sender === "agent"}
-            identity={identity}
-          />
-        ))
+        [
+          ...messages.map((message, index) => (
+            <WidgetConversationMessage
+              key={message.id}
+              message={message}
+              isGreeting={index === 0 && message.sender === "agent"}
+              identity={identity}
+            />
+          )),
+          ...replies.map((reply) => (
+            <WidgetConversationMessage
+              key={reply.messageId}
+              message={streamingMessage(reply, data!.conversation!.id)}
+              isGreeting={false}
+              identity={identity}
+              streaming
+            />
+          )),
+        ]
       ) : (
         <WidgetAgentMessage {...identity}>
           <WidgetPlainText>{greeting}</WidgetPlainText>

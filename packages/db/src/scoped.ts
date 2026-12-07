@@ -1,6 +1,13 @@
 import type { PrismaClient } from "../generated/prisma/client";
+import {
+  deleteSourceChunks,
+  enableIterativeScan,
+  insertChunks,
+  searchChunks,
+} from "../generated/prisma/sql";
 
 import { getRuntimeClient } from "./client";
+import { toVectorLiteral } from "./vector";
 
 /**
  * Workspace isolation (ADR 0005). There is no row-level security, so this
@@ -36,6 +43,7 @@ const MODELS: Record<string, ScopedModel> = {
       "conversations",
       "messages",
       "knowledgeSources",
+      "chunks",
     ],
   },
   WorkspaceMember: {
@@ -88,7 +96,22 @@ const MODELS: Record<string, ScopedModel> = {
     workspaceColumn: "workspaceId",
     // The object key is fixed at creation: it was minted for this workspace.
     immutable: ["id", "workspaceId", "type", "createdAt"],
-    relations: ["workspace"],
+    relations: ["workspace", "chunks"],
+  },
+  Chunk: {
+    scope: (workspaceId) => ({ workspaceId }),
+    // Chunks carry an embedding Prisma can't write: they are inserted and
+    // deleted only through the TypedSQL functions in `chunks` below.
+    workspaceColumn: null,
+    immutable: [
+      "id",
+      "workspaceId",
+      "sourceId",
+      "ordinal",
+      "text",
+      "createdAt",
+    ],
+    relations: ["workspace", "source"],
   },
 };
 
@@ -214,7 +237,8 @@ function extendForWorkspace(client: PrismaClient, workspaceId: string) {
                   scopeCreateData(model, config, workspaceId, row),
                 )
               : scopeCreateData(model, config, workspaceId, next["data"]);
-          } else if (operation === "upsert") {
+          } else if ((operation as string) === "upsert") {
+            // (Chunk has no upsert, which narrows the operation union.)
             checkUpdateData(model, config, next["update"]);
             next["create"] = scopeCreateData(
               model,
@@ -265,16 +289,61 @@ const SCOPED_OPERATIONS = [
 
 type ScopedOperation = (typeof SCOPED_OPERATIONS)[number];
 
-function exposeOperations<Delegate extends Record<ScopedOperation, unknown>>(
+function exposeOperations<
+  Delegate extends Record<Operation, unknown>,
+  Operation extends ScopedOperation = ScopedOperation,
+>(
   delegate: Delegate,
-): Readonly<Pick<Delegate, ScopedOperation>> {
+  operations: readonly Operation[] = SCOPED_OPERATIONS as unknown as readonly Operation[],
+): Readonly<Pick<Delegate, Operation>> {
   const wrapper: Record<string, unknown> = {};
-  for (const operation of SCOPED_OPERATIONS) {
+  for (const operation of operations) {
     const fn = delegate[operation] as (...args: unknown[]) => unknown;
     wrapper[operation] = fn.bind(delegate);
   }
-  return Object.freeze(wrapper) as Pick<Delegate, ScopedOperation>;
+  return Object.freeze(wrapper) as Pick<Delegate, Operation>;
 }
+
+/**
+ * Chunks are read-only through Prisma: listed and counted. Their writes and
+ * the similarity search are the TypedSQL functions of {@link ChunkVectors}.
+ */
+const CHUNK_OPERATIONS = ["findMany", "findFirst", "count"] as const;
+type ChunkOperation = (typeof CHUNK_OPERATIONS)[number];
+
+/** One retrieved chunk, closest first. */
+export type ChunkMatch = {
+  id: string;
+  sourceId: string;
+  sourceTitle: string;
+  ordinal: number;
+  text: string;
+  /** Cosine similarity, 1 = identical direction. */
+  similarity: number;
+};
+
+/** A chunk to insert: its position in the source, its text and its embedding. */
+export type NewChunk = { ordinal: number; text: string; embedding: number[] };
+
+/**
+ * Vector operations, bound to the client's workspace: every TypedSQL call
+ * passes this workspace's ID, and callers can't pass another.
+ */
+export type ChunkVectors = Readonly<{
+  /** The closest chunks at or above `minSimilarity`, at most `limit`. */
+  search: (input: {
+    embedding: number[];
+    minSimilarity: number;
+    limit: number;
+  }) => Promise<ChunkMatch[]>;
+  /** Deletes a source's chunks and inserts `chunks`; run it inside `transaction`. */
+  replaceForSource: (input: {
+    sourceId: string;
+    chunks: NewChunk[];
+  }) => Promise<{ deleted: number; inserted: number }>;
+  /** Deletes a source's chunks. */
+  deleteForSource: (sourceId: string) => Promise<number>;
+}>;
 
 /**
  * The only database handle procedures receive: per-model objects whose every
@@ -297,13 +366,22 @@ export type WorkspaceDb = Readonly<{
   knowledgeSource: Readonly<
     Pick<ExtendedClient["knowledgeSource"], ScopedOperation>
   >;
+  chunk: Readonly<Pick<ExtendedClient["chunk"], ChunkOperation>>;
+  chunks: ChunkVectors;
   /**
    * Runs `fn` in one interactive transaction. `tx` is scoped exactly like
    * this client (same workspace, same operations); nested transactions are
-   * not available inside it.
+   * not available inside it. Prisma's defaults (5 s to run, 2 s to start)
+   * apply unless `options` raises them, e.g. for ingesting a large source.
    */
-  transaction: <T>(fn: (tx: WorkspaceTx) => Promise<T>) => Promise<T>;
+  transaction: <T>(
+    fn: (tx: WorkspaceTx) => Promise<T>,
+    options?: TransactionOptions,
+  ) => Promise<T>;
 }>;
+
+/** Interactive transaction limits, in milliseconds. */
+export type TransactionOptions = { timeout?: number; maxWait?: number };
 
 /** The scoped client inside a transaction: the same delegates, no `transaction`. */
 export type WorkspaceTx = Omit<WorkspaceDb, "transaction">;
@@ -318,12 +396,76 @@ export function createWorkspaceDb(workspaceId: string): WorkspaceDb {
     throw new WorkspaceScopeError("a workspace ID is required.");
   }
   const scoped = extendForWorkspace(getRuntimeClient(), workspaceId);
+  const transaction = <T>(
+    fn: (tx: WorkspaceTx) => Promise<T>,
+    options?: TransactionOptions,
+  ) =>
+    // The transaction client of an extended client carries the same query
+    // extension, so every query inside is scoped too.
+    scoped.$transaction(
+      (tx) => fn(Object.freeze(delegatesOf(tx, workspaceId))),
+      options,
+    );
+  const inTransaction = delegatesOf(scoped, workspaceId);
   return Object.freeze({
-    ...delegatesOf(scoped),
-    transaction: <T>(fn: (tx: WorkspaceTx) => Promise<T>) =>
-      // The transaction client of an extended client carries the same query
-      // extension, so every query inside is scoped too.
-      scoped.$transaction((tx) => fn(Object.freeze(delegatesOf(tx)))),
+    ...inTransaction,
+    // Outside a transaction, the search and the replace each get their own:
+    // the search needs its transaction-local scan setting, and a replace must
+    // never leave a source half-indexed.
+    chunks: Object.freeze({
+      search: (input) => transaction((tx) => tx.chunks.search(input)),
+      replaceForSource: (input) =>
+        transaction((tx) => tx.chunks.replaceForSource(input)),
+      deleteForSource: inTransaction.chunks.deleteForSource,
+    } satisfies ChunkVectors),
+    transaction,
+  });
+}
+
+/** Raw-query access of a (transaction) client: only for the TypedSQL functions above. */
+type TypedSqlRunner = Pick<ExtendedClient, "$queryRawTyped">;
+
+function chunkVectors(
+  client: TypedSqlRunner,
+  workspaceId: string,
+): ChunkVectors {
+  const deleteForSource = async (sourceId: string) => {
+    const [row] = await client.$queryRawTyped(
+      deleteSourceChunks(workspaceId, sourceId),
+    );
+    return row?.deleted ?? 0;
+  };
+  return Object.freeze({
+    async search({ embedding, minSimilarity, limit }) {
+      const vector = toVectorLiteral(embedding);
+      await client.$queryRawTyped(enableIterativeScan(workspaceId));
+      const rows = await client.$queryRawTyped(
+        searchChunks(workspaceId, vector, minSimilarity, limit),
+      );
+      return rows.map((row) => ({
+        id: row.id,
+        sourceId: row.sourceId,
+        sourceTitle: row.sourceTitle,
+        ordinal: row.ordinal,
+        text: row.text,
+        similarity: Number(row.similarity),
+      }));
+    },
+    async replaceForSource({ sourceId, chunks }) {
+      const deleted = await deleteForSource(sourceId);
+      if (chunks.length === 0) return { deleted, inserted: 0 };
+      const [row] = await client.$queryRawTyped(
+        insertChunks(
+          workspaceId,
+          sourceId,
+          chunks.map((chunk) => chunk.ordinal),
+          chunks.map((chunk) => chunk.text),
+          chunks.map((chunk) => toVectorLiteral(chunk.embedding)),
+        ),
+      );
+      return { deleted, inserted: row?.inserted ?? 0 };
+    },
+    deleteForSource,
   });
 }
 
@@ -336,9 +478,11 @@ type DelegateSource = Pick<
   | "conversation"
   | "message"
   | "knowledgeSource"
+  | "chunk"
+  | "$queryRawTyped"
 >;
 
-function delegatesOf(source: DelegateSource): WorkspaceTx {
+function delegatesOf(source: DelegateSource, workspaceId: string): WorkspaceTx {
   return {
     workspace: exposeOperations(source.workspace),
     workspaceMember: exposeOperations(source.workspaceMember),
@@ -347,5 +491,7 @@ function delegatesOf(source: DelegateSource): WorkspaceTx {
     conversation: exposeOperations(source.conversation),
     message: exposeOperations(source.message),
     knowledgeSource: exposeOperations(source.knowledgeSource),
+    chunk: exposeOperations(source.chunk, CHUNK_OPERATIONS),
+    chunks: chunkVectors(source, workspaceId),
   };
 }

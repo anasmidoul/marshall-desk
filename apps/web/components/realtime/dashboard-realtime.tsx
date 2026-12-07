@@ -4,6 +4,7 @@ import type { ConversationSummary } from "@marshal-desk/contract";
 import {
   workspaceRoomEventSchema,
   type ConversationActivityEvent,
+  type KnowledgeSourceEvent,
   type WorkspaceRoomEvent,
 } from "@marshal-desk/shared";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
@@ -27,6 +28,7 @@ import {
   entersWaiting,
   isNewerMessage,
 } from "@/components/realtime/inbox-cache";
+import { applyKnowledgeSourceEvent } from "@/components/realtime/knowledge-cache";
 import { TypingStore } from "@/components/realtime/typing-store";
 import { useOwnerRoom } from "@/components/realtime/use-owner-room";
 import { showBrowserNotification } from "@/lib/notifications/browser-notifications";
@@ -249,14 +251,44 @@ export function DashboardRealtimeProvider({
     [queryClient, typing, notifyWaiting, markReadSoon],
   );
 
+  // A knowledge source finished processing (or failed): show its status,
+  // and the agent's on/off, which a first Ready source (or the last one
+  // failing on re-processing) can flip.
+  const onKnowledgeSource = useCallback(
+    (event: KnowledgeSourceEvent) => {
+      const listKey = orpc.dashboard.knowledge.list.queryKey();
+      const list = queryClient.getQueryData(listKey);
+      const next = list && applyKnowledgeSourceEvent(list, event);
+      if (next) {
+        if (next !== list) queryClient.setQueryData(listKey, next);
+      } else {
+        // Not loaded here, or added elsewhere: refetch when next shown.
+        void queryClient.invalidateQueries({ queryKey: listKey });
+      }
+      void queryClient.invalidateQueries({
+        queryKey: orpc.dashboard.settings.get.queryKey(),
+      });
+    },
+    [queryClient],
+  );
+
   const onEvent = useCallback(
     (event: WorkspaceRoomEvent) => {
-      if (event.type === "conversation.activity") onActivity(event);
-      else if (event.role === "visitor") {
-        typing.set(event.conversationId, event.typing);
+      switch (event.type) {
+        case "conversation.activity":
+          onActivity(event);
+          break;
+        case "knowledge.source":
+          onKnowledgeSource(event);
+          break;
+        case "typing":
+          if (event.role === "visitor") {
+            typing.set(event.conversationId, event.typing);
+          }
+          break;
       }
     },
-    [onActivity, typing],
+    [onActivity, onKnowledgeSource, typing],
   );
 
   const onOpen = useCallback(() => {
@@ -265,6 +297,10 @@ export function DashboardRealtimeProvider({
     typing.clear();
     void queryClient.invalidateQueries({
       queryKey: orpc.dashboard.conversations.key(),
+    });
+    // Knowledge sources may have finished processing meanwhile.
+    void queryClient.invalidateQueries({
+      queryKey: orpc.dashboard.knowledge.list.queryKey(),
     });
   }, [queryClient, typing]);
 

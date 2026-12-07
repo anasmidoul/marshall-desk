@@ -6,8 +6,10 @@
 // workspace-scoped client refuses to query it.
 
 generator client {
-  provider = "prisma-client"
-  output   = "../generated/prisma"
+  provider        = "prisma-client"
+  output          = "../generated/prisma"
+  /// TypedSQL (prisma/sql/*.sql): chunk writes and the similarity search.
+  previewFeatures = ["typedSql"]
 }
 
 datasource db {
@@ -55,6 +57,12 @@ model Workspace {
   agentEnabled   Boolean        @default(true) @map("agent_enabled")
   /// Object key in the public `user-profile-images` bucket; the URL is derived on the server.
   agentAvatarKey String?        @map("agent_avatar_key")
+  /// Up to four, shown under the greeting. Generated from the Ready knowledge sources (apps/web/server/suggested-questions.ts).
+  suggestedQuestions       String[] @default([]) @map("suggested_questions")
+  /// The owner edited them: they no longer follow the knowledge base until regenerated.
+  suggestedQuestionsEdited Boolean  @default(false) @map("suggested_questions_edited")
+  /// Fingerprint of the Ready sources the questions were generated from; null before the first generation.
+  suggestedQuestionsBasis  String?  @map("suggested_questions_basis")
   createdAt      DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt      DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
 
@@ -64,6 +72,7 @@ model Workspace {
   conversations    Conversation[]
   messages         Message[]
   knowledgeSources KnowledgeSource[]
+  chunks           Chunk[]
 
   @@map("workspaces")
 }
@@ -122,8 +131,18 @@ enum SystemEvent {
   waiting
   takeover
   closed
+  handback
 
   @@map("system_event")
+}
+
+/// What a visitor message was classified as (GLOSSARY "Message class"), recorded on the agent's reply.
+enum MessageClass {
+  on_topic
+  small_talk
+  off_topic
+
+  @@map("message_class")
 }
 
 /// An anonymous person chatting through the widget. Identified by the hash of the visitor key
@@ -189,6 +208,11 @@ model Message {
   authorName     String?       @map("author_name")
   /// System messages only.
   event          SystemEvent?
+  /// Agent replies: the class of the visitor message they answer.
+  messageClass   MessageClass? @map("message_class")
+  /// Agent answers: the knowledge chunks they were grounded in. No foreign key:
+  /// re-processing or deleting a source replaces its chunks, and the IDs stay as history.
+  chunkIds       String[]      @default([]) @map("chunk_ids") @db.Uuid
   createdAt      DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
 
   workspace    Workspace    @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
@@ -234,8 +258,33 @@ model KnowledgeSource {
   updatedAt     DateTime              @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  chunks    Chunk[]
 
   @@unique([objectKey])
+  /// Target of the composite foreign key from chunks (same-workspace guarantee).
+  @@unique([workspaceId, id])
   @@index([workspaceId, createdAt])
   @@map("knowledge_sources")
+}
+
+/// A passage of a knowledge source with its embedding (OpenAI text-embedding-3-small,
+/// 1536 dimensions; EMBEDDING_MODEL in packages/shared). Written and searched only with
+/// TypedSQL (prisma/sql), each query taking the workspace ID. The `vector` extension and
+/// the HNSW index (cosine) are created in custom SQL migrations.
+model Chunk {
+  id          String                      @id @default(uuid(7)) @db.Uuid
+  workspaceId String                      @map("workspace_id") @db.Uuid
+  sourceId    String                      @map("source_id") @db.Uuid
+  /// Position of the passage in its source, from 0.
+  ordinal     Int
+  text        String
+  embedding   Unsupported("vector(1536)")
+  createdAt   DateTime                    @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  workspace Workspace       @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  source    KnowledgeSource @relation(fields: [workspaceId, sourceId], references: [workspaceId, id], onDelete: Cascade)
+
+  @@unique([sourceId, ordinal])
+  @@index([workspaceId])
+  @@map("chunks")
 }

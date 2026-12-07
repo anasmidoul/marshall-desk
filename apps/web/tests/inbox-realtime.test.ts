@@ -41,6 +41,7 @@ function message(
     createdAt,
     authorName: null,
     event: null,
+    chunkCount: 0,
     ...overrides,
   };
 }

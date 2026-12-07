@@ -16,11 +16,5 @@ export const WIDGET_COLOR_LABELS: Record<WidgetColor, string> = {
   slate: "Slate",
 };
 
-/** Presets light enough that dark text reads better on them than white. */
-export const WIDGET_DARK_TEXT: ReadonlySet<WidgetColor> = new Set([
-  "orange",
-  "green",
-]);
-
 /** The corner of the page the widget sits in. */
 export type WidgetPosition = (typeof WIDGET_POSITIONS)[number];

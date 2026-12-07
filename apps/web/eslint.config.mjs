@@ -7,6 +7,8 @@ const UNSCOPED_MESSAGE =
   "Unscoped Prisma is for migrations, scripts and the auto-close cron. Use the workspace-scoped client from oRPC middleware.";
 const INTERNAL_MESSAGE =
   "Import from @marshal-desk/db; the generated client and the Prisma adapter are internal to packages/db.";
+const INGEST_ONLY_MESSAGE =
+  "findKnowledgeSourceByObjectKey belongs to the ingestion function (functions/ingest); the app gets the workspace from membership or the visitor JWT.";
 const SERVER_ONLY_MESSAGE =
   "Database access belongs in server/ (oRPC middleware and procedures). Call a procedure instead.";
 
@@ -15,6 +17,12 @@ function dbImports(serverOnly) {
   return {
     paths: [
       { name: "@marshal-desk/db/unscoped", message: UNSCOPED_MESSAGE },
+      // Nowhere in the app, server/ and tests/ included.
+      {
+        name: "@marshal-desk/db",
+        importNames: ["findKnowledgeSourceByObjectKey"],
+        message: INGEST_ONLY_MESSAGE,
+      },
       ...(serverOnly
         ? [
             {

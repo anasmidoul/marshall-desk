@@ -4,7 +4,7 @@ import type { KnowledgeSourceData } from "@marshal-desk/contract";
 import {
   CircleCheckIcon,
   CircleXIcon,
-  FileTextIcon,
+  EyeIcon,
   LoaderCircleIcon,
   PencilIcon,
   PlusIcon,
@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
+import { SourceViewerDialog } from "@/components/knowledge/source-viewer-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { FieldError } from "@/components/ui/field";
@@ -23,6 +24,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
+import { useChangedSinceMount } from "@/hooks/use-arrivals";
 
 import { DropZone } from "./drop-zone";
 import { SettingsSection } from "./settings-section";
@@ -57,6 +59,10 @@ export function KnowledgeSection() {
   const [errors, setErrors] = useState<string[]>([]);
   const [dialog, setDialog] = useState<DialogState>({ open: false });
   const [loadingText, setLoadingText] = useState<string | null>(null);
+  // The source open in the viewer.
+  const [viewing, setViewing] = useState<{ id: string; title: string } | null>(
+    null,
+  );
   const now = useNow();
   // Remounts the dialog per open, so it starts from fresh values.
   const dialogCount = useRef(0);
@@ -172,12 +178,21 @@ export function KnowledgeSection() {
               source={source}
               now={now}
               loadingText={loadingText === source.id}
+              onView={() => setViewing({ id: source.id, title: source.title })}
               onEdit={() => void edit(source)}
               onDelete={() => void remove(source)}
             />
           ))}
         </ul>
       )}
+
+      <SourceViewerDialog
+        sourceId={viewing?.id ?? null}
+        title={viewing?.title}
+        onOpenChange={(open) => {
+          if (!open) setViewing(null);
+        }}
+      />
 
       {dialog.open && (
         <TextSourceDialog
@@ -197,7 +212,7 @@ export function KnowledgeSection() {
 function UploadRow({ upload }: { upload: PendingUpload }) {
   return (
     <li className="flex items-start gap-3 px-(--card-spacing) py-3">
-      <span className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-lg bg-muted">
+      <span className="mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-lg bg-muted">
         <UploadIcon className="size-4 text-muted-foreground" aria-hidden />
       </span>
       <div className="flex min-w-0 flex-1 flex-col gap-1">
@@ -220,25 +235,30 @@ function SourceRow({
   source,
   now,
   loadingText,
+  onView,
   onEdit,
   onDelete,
 }: {
   source: KnowledgeSourceData;
   now: number;
   loadingText: boolean;
+  onView: () => void;
   onEdit: () => void;
   onDelete: () => void;
 }) {
-  const Icon = source.type === "file" ? FileTextIcon : TextIcon;
-
   return (
     <li className="flex items-start gap-3 px-(--card-spacing) py-3">
-      <span className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-lg bg-muted">
-        <Icon className="size-4 text-muted-foreground" aria-hidden />
-      </span>
+      <TypeTile source={source} />
       <div className="flex min-w-0 flex-1 flex-col gap-1">
         <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-          <p className="truncate font-medium">{source.title}</p>
+          <Button
+            variant="quiet-link"
+            size="text"
+            className="min-w-0 justify-start"
+            onClick={onView}
+          >
+            <span className="truncate">{source.title}</span>
+          </Button>
           <StatusBadge status={source.status} />
         </div>
         <p className="text-xs text-muted-foreground">
@@ -249,6 +269,21 @@ function SourceRow({
         )}
       </div>
       <div className="flex shrink-0 items-center gap-1">
+        <Tooltip>
+          <TooltipTrigger
+            render={
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                aria-label={`View ${source.title}`}
+                onClick={onView}
+              />
+            }
+          >
+            <EyeIcon />
+          </TooltipTrigger>
+          <TooltipContent>View passages</TooltipContent>
+        </Tooltip>
         {source.type === "text" && (
           <Tooltip>
             <TooltipTrigger
@@ -287,7 +322,40 @@ function SourceRow({
   );
 }
 
+/** The source's type at a glance: its extension, or a text icon for text sources. */
+function TypeTile({ source }: { source: KnowledgeSourceData }) {
+  return (
+    <span
+      aria-hidden
+      className="mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-lg bg-muted font-mono text-[0.625rem] font-semibold tracking-wide text-muted-foreground"
+    >
+      {source.type === "text" ? (
+        <TextIcon className="size-4" />
+      ) : (
+        fileExtension(source.title)
+      )}
+    </span>
+  );
+}
+
+function fileExtension(fileName: string) {
+  const name = fileName.toLowerCase();
+  if (name.endsWith(".pdf")) return "PDF";
+  if (name.endsWith(".txt")) return "TXT";
+  return "MD";
+}
+
+/** The status, swapping in place when it changes in front of the owner. */
 function StatusBadge({ status }: { status: KnowledgeSourceStatus }) {
+  const changed = useChangedSinceMount(status);
+  return (
+    <span key={status} data-swapped={changed || undefined} className="flex">
+      <StatusBadgeLabel status={status} />
+    </span>
+  );
+}
+
+function StatusBadgeLabel({ status }: { status: KnowledgeSourceStatus }) {
   if (status === "processing") {
     return (
       <Badge variant="secondary">

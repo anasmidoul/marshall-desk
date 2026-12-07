@@ -7,10 +7,11 @@ import {
   type ConversationRoomEvent,
   type ConversationState,
 } from "@marshal-desk/shared";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { widgetOrpc, type widgetClient } from "@/lib/orpc/widget-client";
+import { useStreamingReplies } from "@/lib/realtime/streaming-replies";
 import { useRealtimeRoom } from "@/lib/realtime/use-room";
 
 import type { VisitorSession, VisitorSessionState } from "./visitor-session";
@@ -18,8 +19,9 @@ import type { VisitorSession, VisitorSessionState } from "./visitor-session";
 // The widget's conversation room: events patch the `widget.conversation`
 // cache, owner typing shows for a while, and the visitor's own typing is
 // sent while they write. Postgres stays the source of truth: every open of
-// the room (the first one too, which may follow events published before the
-// socket joined) refetches the conversation.
+// the room (the first one, which may follow events published before the
+// socket joined, and every reconnect, a token-expiry one included)
+// refetches the conversation.
 
 export type ConversationData = Awaited<
   ReturnType<typeof widgetClient.widget.conversation>
@@ -147,6 +149,31 @@ export function useLiveConversation({
   });
 
   const conversationKey = widgetOrpc.widget.conversation.queryKey();
+  const resyncConversation = useCallback(
+    () =>
+      void queryClient.invalidateQueries({
+        queryKey: widgetOrpc.widget.conversation.queryKey(),
+      }),
+    [queryClient],
+  );
+
+  // The conversation's state, from the same query the widget renders.
+  const { data: conversationState = null } = useQuery({
+    ...widgetOrpc.widget.conversation.queryOptions(),
+    enabled: conversationId !== null,
+    select: (data) =>
+      data.conversation?.id === conversationId ? data.conversation.state : null,
+  });
+
+  // The agent's replies being written (typing bubble, then the growing text),
+  // only while the conversation is with the agent. A reply with text that
+  // went quiet may have been saved without its event reaching us: refetch.
+  const streaming = useStreamingReplies(conversationId, {
+    active: conversationState === "agent",
+    onDropped: (dropped) => {
+      if (dropped.some((reply) => reply.text !== "")) resyncConversation();
+    },
+  });
 
   const onEvent = (event: ConversationRoomEvent) => {
     if (event.conversationId !== conversationId) return;
@@ -173,6 +200,7 @@ export function useLiveConversation({
           resync();
         }
         if (message.sender === "owner") setOwnerTypingFor(null);
+        if (message.sender === "agent") streaming.finish(message.id);
         if (
           !seen &&
           (message.sender === "owner" || message.sender === "agent")
@@ -198,8 +226,18 @@ export function useLiveConversation({
         } else {
           resync();
         }
+        // Handed back: the agent may have been switched on since the
+        // widget loaded, so its name, avatar and "Talk to a human" follow.
+        if (event.state === "agent") {
+          void queryClient.invalidateQueries({
+            queryKey: widgetOrpc.widget.config.key(),
+          });
+        }
         break;
       }
+      case "message.stream":
+        streaming.apply(event);
+        break;
       case "typing":
         if (event.role === "owner") {
           setOwnerTypingFor(event.typing ? event.conversationId : null);
@@ -214,17 +252,11 @@ export function useLiveConversation({
     getToken: session?.getRealtimeToken ?? rejectWithoutSession,
     schema: conversationRoomEventSchema,
     onEvent,
+    // Every open (first join and each reconnect, a token-expiry one whose
+    // status never left "open" included) resyncs from Postgres.
+    onOpen: resyncConversation,
   });
-
-  // Every open (first join and each reconnect) resyncs from Postgres.
   const joined = room !== null && status === "open";
-  useEffect(() => {
-    if (joined) {
-      void queryClient.invalidateQueries({
-        queryKey: widgetOrpc.widget.conversation.queryKey(),
-      });
-    }
-  }, [joined, room, queryClient]);
 
   // The visitor's typing: throttled "true" while writing, "false" when idle.
   const typing = useRef<{
@@ -273,6 +305,7 @@ export function useLiveConversation({
   return {
     status: room === null ? null : status,
     ownerTyping: ownerTyping !== null && ownerTyping === conversationId,
+    streamingReplies: streaming.replies,
     startTyping,
     stopTyping,
   };

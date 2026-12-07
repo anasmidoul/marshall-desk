@@ -557,6 +557,7 @@ describe("HTTP publisher", () => {
     createdAt: "2026-12-04T10:00:00.000Z",
     authorName: null,
     event: null,
+    chunkCount: 0,
   };
   const messageEvent: ConversationRoomEvent = {
     type: "message.created",

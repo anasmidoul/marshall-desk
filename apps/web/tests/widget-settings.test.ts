@@ -207,6 +207,8 @@ describe("settings", () => {
       color: "blue",
       position: "bottom-right",
       agentEnabled: true,
+      // The switch is on, but there is no Ready knowledge source yet.
+      agentOn: false,
       avatarUrl: null,
       widgetKey: row!.widgetKey,
       allowedDomains: [],

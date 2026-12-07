@@ -222,6 +222,22 @@ const createText = knowledge.createText
     }
   });
 
+const chunks = knowledge.chunks
+  .use(requireWorkspace)
+  .handler(async ({ context, input, errors }) => {
+    const source = await context.db.knowledgeSource.findFirst({
+      where: { id: input.id },
+      select: { id: true, title: true, type: true, status: true },
+    });
+    if (!source) throw errors.KNOWLEDGE_SOURCE_NOT_FOUND();
+    const rows = await context.db.chunk.findMany({
+      where: { sourceId: source.id },
+      orderBy: { ordinal: "asc" },
+      select: { id: true, ordinal: true, text: true },
+    });
+    return { ...source, chunks: rows };
+  });
+
 const getText = knowledge.getText
   .use(requireWorkspace)
   .handler(async ({ context, input, errors }) => {
@@ -248,8 +264,10 @@ const updateText = knowledge.updateText
     if (!current) throw errors.KNOWLEDGE_SOURCE_NOT_FOUND();
 
     const contentHash = sha256(input.text);
-    // Only the title changed: no new content to store or process.
-    if (contentHash === current.contentHash) {
+    // Only the title changed on an indexed source: no new content to store or
+    // process. A Failed (or still Processing) source with the same text goes
+    // through as a real update, so saving it again retries the indexing.
+    if (contentHash === current.contentHash && current.status === "ready") {
       if (input.title === current.title) return toData(current);
       const source = await db.knowledgeSource.update({
         where: { id: current.id },
@@ -315,6 +333,7 @@ export const knowledgeRouter = {
     presignFile,
     confirmFile,
     createText,
+    chunks,
     getText,
     updateText,
     remove: removeSource,

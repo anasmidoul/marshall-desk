@@ -10,12 +10,14 @@ import type { InitialContext } from "@/server/context";
 import { envPublisher } from "@/server/realtime/publish";
 import { router } from "@/server/router";
 import { avatarStorage, knowledgeStorage } from "@/server/storage";
+import { openAIQuestionGenerator } from "@/server/suggested-questions";
 
 const context: InitialContext = {
   getSession: getServerSession,
   storage: avatarStorage,
   knowledgeStorage,
   publisher: envPublisher,
+  suggestQuestions: openAIQuestionGenerator,
   defer: (task) => {
     // after() works in Server Components but throws outside a request scope;
     // there, publish without waiting rather than lose the events.

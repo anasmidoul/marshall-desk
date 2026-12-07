@@ -6,9 +6,13 @@ import {
   type UpdateWidgetSettingsInput,
   type WidgetSettingsData,
 } from "@marshal-desk/contract";
-import { useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
+import {
+  useQuery,
+  useQueryClient,
+  useSuspenseQuery,
+} from "@tanstack/react-query";
 import { EyeIcon } from "lucide-react";
-import { useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { useDashboardAccent } from "@/components/dashboard/accent-provider";
 import { Button } from "@/components/ui/button";
@@ -29,7 +33,7 @@ import { revertFields } from "./autosave-queue";
 import { DomainsSection } from "./domains-section";
 import { InstallSection } from "./install-section";
 import { KnowledgeSection } from "./knowledge-section";
-import { MOCK_SUGGESTED_QUESTIONS } from "./mock-data";
+import { MessagesSection } from "./messages-section";
 import { SaveStatus } from "./save-status";
 import { SetupChecklist } from "./setup-checklist";
 import { useAutosave } from "./use-autosave";
@@ -62,8 +66,8 @@ function textError(schema: typeof agentNameSchema, value: string) {
  * other readers follow along; a save that fails goes back to the last
  * confirmed value there, while the form keeps what the owner chose. Each
  * response writes only the fields its request saved, so no response undoes
- * another. Knowledge sources save as their own requests; suggested
- * questions are still mock data.
+ * another. Knowledge sources and suggested questions save as their own
+ * requests.
  */
 export function WidgetSettings() {
   const queryClient = useQueryClient();
@@ -141,8 +145,27 @@ export function WidgetSettings() {
     return () => accent.preview(null);
   }, [accent, values.color]);
 
-  // "Agent on" also needs a Ready source (none until ingestion lands).
+  // "Agent on" also needs a Ready source; the list updates live as sources finish.
   const hasReadySource = sources.some((source) => source.status === "ready");
+
+  // Suggested questions follow the Ready sources: when that set changes, the
+  // next read regenerates them (the server compares a fingerprint).
+  const suggested = useQuery(
+    orpc.dashboard.suggestedQuestions.get.queryOptions(),
+  );
+  const readySignature = sources
+    .filter((source) => source.status === "ready")
+    .map((source) => `${source.id}:${source.updatedAt}`)
+    .sort()
+    .join(",");
+  const lastReadySignature = useRef(readySignature);
+  useEffect(() => {
+    if (lastReadySignature.current === readySignature) return;
+    lastReadySignature.current = readySignature;
+    void queryClient.invalidateQueries({
+      queryKey: orpc.dashboard.suggestedQuestions.get.queryKey(),
+    });
+  }, [queryClient, readySignature]);
   const agentOn = values.agentEnabled && hasReadySource;
   const errors = {
     agentName: textError(agentNameSchema, values.agentName),
@@ -176,7 +199,7 @@ export function WidgetSettings() {
     avatarSeed: settings.widgetKey,
     workspaceName: workspace.name,
     greeting: errors.greeting ? settings.greeting : values.greeting.trim(),
-    suggestedQuestions: MOCK_SUGGESTED_QUESTIONS,
+    suggestedQuestions: suggested.data?.questions ?? [],
     agentOn,
     domain: settings.allowedDomains[0],
   };
@@ -228,13 +251,6 @@ export function WidgetSettings() {
               />
             </SheetContent>
           </Sheet>
-          <AgentSwitchSection
-            agentEnabled={values.agentEnabled}
-            hasReadySource={hasReadySource}
-            onAgentEnabledChange={(agentEnabled) =>
-              editChoice({ agentEnabled })
-            }
-          />
         </div>
       </div>
 
@@ -264,6 +280,13 @@ export function WidgetSettings() {
       {/* The preview keeps one width (the widget never grows); the settings take the rest. */}
       <div className="grid gap-6 @4xl/settings:grid-cols-[minmax(0,1fr)_25rem] @4xl/settings:items-start">
         <div className="flex min-w-0 flex-col gap-8">
+          <AgentSwitchSection
+            agentEnabled={values.agentEnabled}
+            hasReadySource={hasReadySource}
+            onAgentEnabledChange={(agentEnabled) =>
+              editChoice({ agentEnabled })
+            }
+          />
           <AppearanceSection
             agentName={values.agentName}
             agentNameError={errors.agentName}
@@ -273,15 +296,18 @@ export function WidgetSettings() {
             avatarSeed={settings.widgetKey}
             color={values.color}
             position={values.position}
-            greeting={values.greeting}
-            greetingError={errors.greeting}
             onAgentNameChange={(agentName) => editText("agentName", agentName)}
             onAvatarPick={avatar.pick}
             onAvatarRemove={avatar.remove}
             onAvatarRetry={avatar.retry}
             onColorChange={(color) => editChoice({ color })}
             onPositionChange={(position) => editChoice({ position })}
+          />
+          <MessagesSection
+            greeting={values.greeting}
+            greetingError={errors.greeting}
             onGreetingChange={(greeting) => editText("greeting", greeting)}
+            hasReadySource={hasReadySource}
           />
           <KnowledgeSection />
           <DomainsSection
