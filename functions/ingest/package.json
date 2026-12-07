@@ -1,0 +1,22 @@
+{
+  "name": "@marshal-desk/ingest",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@ai-sdk/openai": "^4.0.122",
+    "@aws-sdk/client-s3": "^3.1184.0",
+    "@marshal-desk/db": "workspace:*",
+    "@marshal-desk/shared": "workspace:*",
+    "ai": "^7.0.180",
+    "unpdf": "^2.2.3",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "dotenv": "^18.0.10",
+    "vitest": "^5.1.1"
+  }
+}

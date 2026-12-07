@@ -10,7 +10,8 @@
     "build:widget": "esbuild widget-loader/index.ts --bundle --minify --format=iife --target=es2018 --outfile=public/widget.js --log-level=warning",
     "lint": "eslint",
     "typecheck": "next typegen && tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "eval:agent": "vitest run --config vitest.eval.config.mts"
   },
   "dependencies": {
     "@ai-sdk/openai": "^4.0.122",
