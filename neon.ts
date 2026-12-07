@@ -6,7 +6,7 @@ export default defineConfig({
   auth: true,
   // uploads: private (knowledge files, later attachments).
   // user-profile-images: public_read (agent avatars).
-  // Both exist already; deploy skips declared buckets that exist.
+  // Deploy creates them if missing and skips buckets that exist.
   buckets: { uploads: {}, "user-profile-images": { access: "public_read" } },
   functions: {
     ingest: {
