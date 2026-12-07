@@ -10,13 +10,19 @@ import {
   type WidgetSettingsData,
 } from "@marshal-desk/contract";
 import { WidgetPosition, type WorkspaceDb } from "@marshal-desk/db";
+import { isAgentOn } from "@marshal-desk/shared";
 import { ORPCError } from "@orpc/server";
 
 import { base } from "./base";
 import type { AvatarStorage } from "./context";
 import { LOCALHOST, normalizeHostname } from "./domains";
 import { requireWorkspace } from "./middleware";
+import { readySourceExists } from "./widget/conversation";
 import { deleteQuietly, withStorage } from "./storage";
+import {
+  refreshSuggestedQuestions,
+  saveOwnQuestions,
+} from "./suggested-questions";
 
 type AvatarContentType = (typeof AVATAR_CONTENT_TYPES)[number];
 
@@ -35,7 +41,7 @@ export async function loadSettings(
   workspaceId: string,
   storage: AvatarStorage,
 ): Promise<WidgetSettingsData> {
-  const [workspace, domains] = await Promise.all([
+  const [workspace, domains, readySource] = await Promise.all([
     db.workspace.findUnique({
       where: { id: workspaceId },
       select: {
@@ -52,6 +58,7 @@ export async function loadSettings(
       orderBy: [{ createdAt: "asc" }, { id: "asc" }],
       select: { hostname: true },
     }),
+    readySourceExists(db),
   ]);
   // The membership was just read, so this only happens if the workspace was
   // deleted in between.
@@ -62,6 +69,10 @@ export async function loadSettings(
     color: workspace.widgetColor,
     position: POSITION_FROM_DB[workspace.widgetPosition],
     agentEnabled: workspace.agentEnabled,
+    agentOn: isAgentOn({
+      agentEnabled: workspace.agentEnabled,
+      hasReadySource: readySource,
+    }),
     avatarUrl: workspace.agentAvatarKey
       ? storage.publicUrl(workspace.agentAvatarKey)
       : null,
@@ -96,6 +107,42 @@ const updateSettings = workspaceSettings.update
     });
     return loadSettings(context.db, context.workspaceId, context.storage);
   });
+
+// ---------------------------------------------------------------------------
+// Suggested questions (see suggested-questions.ts)
+
+const getSuggestedQuestions = base.dashboard.suggestedQuestions.get
+  .use(requireWorkspace)
+  .handler(({ context }) =>
+    refreshSuggestedQuestions(
+      context.db,
+      context.workspaceId,
+      context.suggestQuestions,
+    ),
+  );
+
+const updateSuggestedQuestions = base.dashboard.suggestedQuestions.update
+  .use(requireWorkspace)
+  .handler(({ context, input }) =>
+    saveOwnQuestions(context.db, context.workspaceId, input.questions),
+  );
+
+const regenerateSuggestedQuestions =
+  base.dashboard.suggestedQuestions.regenerate
+    .use(requireWorkspace)
+    .handler(async ({ context, errors }) => {
+      if (!context.suggestQuestions) throw errors.GENERATION_FAILED();
+      try {
+        return await refreshSuggestedQuestions(
+          context.db,
+          context.workspaceId,
+          context.suggestQuestions,
+          { force: true },
+        );
+      } catch {
+        throw errors.GENERATION_FAILED();
+      }
+    });
 
 // ---------------------------------------------------------------------------
 // Allowed domains
@@ -295,6 +342,11 @@ const removeAvatar = base.dashboard.avatar.remove
 
 export const settingsRouter = {
   settings: { get: getSettings, update: updateSettings },
+  suggestedQuestions: {
+    get: getSuggestedQuestions,
+    update: updateSuggestedQuestions,
+    regenerate: regenerateSuggestedQuestions,
+  },
   domains: { add: addDomain, remove: removeDomain },
   avatar: {
     presign: presignAvatar,

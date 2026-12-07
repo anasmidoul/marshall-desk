@@ -32,7 +32,10 @@ type UseRoomOptions<Schema extends z.ZodType> = {
   /** Validates every incoming event; anything that doesn't parse is ignored. */
   schema: Schema;
   onEvent: (event: z.infer<Schema>) => void;
-  /** Called on every open, the first included: resync from Postgres. */
+  /**
+   * Called on every open, the first and a token-expiry reconnect included:
+   * resync from Postgres here (the status stays "open" across that reconnect).
+   */
   onOpen?: () => void;
 };
 
@@ -89,6 +92,8 @@ export function useRealtimeRoom<Schema extends z.ZodType>({
       // 4401: the Worker ended the socket's session (token expiry). That's
       // routine, not an outage: reconnect at once with a fresh token instead
       // of waiting out partysocket's backoff, and keep the status "open".
+      // The status doesn't change, so callers must resync in `onOpen` (it
+      // runs again when the new socket opens), not on a status change.
       if (event.code === SESSION_EXPIRED && openedRoom.current === room) {
         socketRef.current?.reconnect();
         return;

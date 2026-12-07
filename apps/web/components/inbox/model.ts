@@ -13,6 +13,8 @@ import type {
   ConversationState,
 } from "@marshal-desk/shared";
 
+import type { StreamingReply } from "@/lib/realtime/streaming-replies";
+
 export type { ConversationState };
 
 /** Visitor details (GLOSSARY) plus the name the inbox shows for them. */
@@ -42,6 +44,8 @@ export type Conversation = {
   messageCount: number;
   /** Full history, oldest first; null until the conversation is loaded. */
   messages: Message[] | null;
+  /** The open conversation: the agent's replies being written (realtime). */
+  replies?: StreamingReply[];
 };
 
 /** The workspace's agent as the owner configured it on Home. */
@@ -50,7 +54,7 @@ export type AgentProfile = {
   /** The uploaded avatar; the generated one (seeded by `avatarSeed`) otherwise. */
   avatarUrl: string | null;
   avatarSeed: string;
-  /** PRD "Agent on and off": off until knowledge sources exist (milestone 3). */
+  /** PRD "Agent on and off": the switch is on and a knowledge source is Ready. */
   on: boolean;
 };
 

@@ -8,11 +8,17 @@ import { after } from "next/server";
 
 import { getServerSession } from "@/lib/auth/session";
 
+import { openAIModels } from "./agent/openai";
+import { createAgentRunner } from "./agent/pipeline";
 import type { InitialContext } from "./context";
 import { rejectUnsafeRequest } from "./request-guard";
 import { envPublisher } from "./realtime/publish";
 import { router } from "./router";
+import { openAIQuestionGenerator } from "./suggested-questions";
 import { avatarStorage, knowledgeStorage } from "./storage";
+
+/** The agent with OpenAI models; config and the API key are read per run. */
+const agent = createAgentRunner({ models: openAIModels });
 
 const statuses = { ...COMMON_ERROR_STATUS_MAP, ...errorStatusMap };
 
@@ -36,8 +42,11 @@ function contextFor(request: Request): InitialContext {
     storage: avatarStorage,
     knowledgeStorage,
     publisher: envPublisher,
-    // Realtime publishes run after the response, within the route's maxDuration.
+    // Realtime publishes and the agent pipeline run after the response,
+    // within the route's maxDuration.
     defer: (task) => after(task),
+    agent,
+    suggestQuestions: openAIQuestionGenerator,
     request,
   };
 }

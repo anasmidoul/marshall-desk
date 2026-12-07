@@ -408,6 +408,8 @@ describe("scoped client surface", () => {
     const db = createWorkspaceDb(randomUUID());
     expect(Object.keys(db).sort()).toEqual([
       "allowedDomain",
+      "chunk",
+      "chunks",
       "conversation",
       "knowledgeSource",
       "message",
@@ -441,6 +443,24 @@ describe("scoped client surface", () => {
       ]) {
         expect(key in delegate, key).toBe(false);
       }
+    }
+    // Chunks are read-only through Prisma; writes and search are the
+    // workspace-bound TypedSQL functions of `chunks`.
+    expect(Object.keys(db.chunk).sort()).toEqual([
+      "count",
+      "findFirst",
+      "findMany",
+    ]);
+    expect(Object.isFrozen(db.chunk)).toBe(true);
+    expect(Object.keys(db.chunks).sort()).toEqual([
+      "deleteForSource",
+      "replaceForSource",
+      "search",
+    ]);
+    expect(Object.isFrozen(db.chunks)).toBe(true);
+    for (const key of ["$parent", "$queryRawTyped", "$transaction"]) {
+      expect(key in db.chunk, key).toBe(false);
+      expect(key in db.chunks, key).toBe(false);
     }
   });
 

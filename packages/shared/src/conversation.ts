@@ -4,9 +4,6 @@ import type { ConversationState } from "./states";
  * The conversation state machine (PRD "Flow C", GLOSSARY "Conversation
  * state"). Pure: callers load the current state, ask for the next one, and
  * write it in the same transaction as the messages it implies.
- *
- * Hand back (Waiting/Human → Agent) belongs to the agent pipeline milestone
- * and is deliberately not modelled yet.
  */
 
 /** The system message a visitor sees when a conversation starts in Waiting. */
@@ -27,11 +24,14 @@ export function isOpen(
   return state !== "closed";
 }
 
+/** The system line both sides see after a Hand back. */
+export function handBackNotice(agentName: string): string {
+  return `You're now chatting with ${agentName}`;
+}
+
 /**
  * The agent is on when the owner's switch is on AND at least one knowledge
- * source is Ready (PRD "Agent on and off"). Knowledge sources arrive in
- * milestone 3; until then callers pass `hasReadySource: false`, so the agent
- * is effectively off.
+ * source is Ready (PRD "Agent on and off").
  */
 export function isAgentOn(input: {
   agentEnabled: boolean;
@@ -55,6 +55,8 @@ export type ConversationAction =
   | "handoff"
   /** Agent or Waiting → Human: the owner takes over (an owner reply implies it). */
   | "takeover"
+  /** Waiting or Human → Agent: the owner hands the conversation back (only while the agent is on). */
+  | "handBack"
   /** Any open state → Closed. */
   | "close";
 
@@ -64,6 +66,7 @@ const TRANSITIONS: Record<
 > = {
   handoff: { agent: "waiting" },
   takeover: { agent: "human", waiting: "human" },
+  handBack: { waiting: "agent", human: "agent" },
   close: { agent: "closed", waiting: "closed", human: "closed" },
 };
 
@@ -128,4 +131,15 @@ export function canRequestHuman(input: {
   state: ConversationState | null;
 }): boolean {
   return input.agentOn && input.state === "agent";
+}
+
+/**
+ * Hand back is offered for a Waiting or Human conversation, and only while
+ * the agent is on (PRD "Agent on and off": unavailable while it's off).
+ */
+export function canHandBack(input: {
+  agentOn: boolean;
+  state: ConversationState;
+}): boolean {
+  return input.agentOn && nextState(input.state, "handBack") !== null;
 }

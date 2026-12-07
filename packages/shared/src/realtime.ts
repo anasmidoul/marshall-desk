@@ -14,6 +14,13 @@ import { z } from "zod";
 
 import { conversationStateSchema, messageSchema } from "./message";
 
+/** Knowledge source statuses (PRD "Knowledge base"). */
+export const KNOWLEDGE_SOURCE_STATUSES = [
+  "processing",
+  "ready",
+  "failed",
+] as const;
+
 /** `aud` of the owner's room ticket, minted by Next.js for realtime only. */
 export const REALTIME_AUDIENCE = "marshaldesk-realtime";
 
@@ -102,6 +109,27 @@ export const typingEventSchema = z.object({
 });
 export type TypingEvent = z.infer<typeof typingEventSchema>;
 
+/** Longest text a `message.stream` event carries (an answer is far shorter). */
+export const STREAM_TEXT_MAX_LENGTH = 16_000;
+
+/**
+ * An agent reply being written. Each event carries the whole text so far and
+ * a sequence number, so a client that missed one, or reconnected, catches up
+ * with the next; older sequence numbers are ignored. The final message
+ * arrives as `message.created` with the same `messageId` and replaces the
+ * bubble. `discarded` removes the bubble: the reply was stopped (Takeover, a
+ * newer visitor message, or a failure) and will not be saved. Not persisted.
+ */
+export const messageStreamEventSchema = z.object({
+  type: z.literal("message.stream"),
+  conversationId: idSchema,
+  messageId: idSchema,
+  seq: z.number().int().min(0),
+  text: z.string().max(STREAM_TEXT_MAX_LENGTH),
+  status: z.enum(["streaming", "discarded"]),
+});
+export type MessageStreamEvent = z.infer<typeof messageStreamEventSchema>;
+
 /** Inbox update: a conversation got a message or changed state. */
 export const conversationActivityEventSchema = z.object({
   type: z.literal("conversation.activity"),
@@ -116,9 +144,24 @@ export type ConversationActivityEvent = z.infer<
   typeof conversationActivityEventSchema
 >;
 
+/**
+ * A knowledge source changed status (ingestion finished or failed). Sent to
+ * the workspace room by the ingestion function after its commit; the
+ * dashboard refreshes its source list and the agent's on/off state.
+ */
+export const knowledgeSourceEventSchema = z.object({
+  type: z.literal("knowledge.source"),
+  sourceId: idSchema,
+  status: z.enum(KNOWLEDGE_SOURCE_STATUSES),
+  failureReason: z.string().max(500).nullable(),
+  updatedAt: z.iso.datetime({ offset: true }),
+});
+export type KnowledgeSourceEvent = z.infer<typeof knowledgeSourceEventSchema>;
+
 /** Events delivered in a conversation room. */
 export const conversationRoomEventSchema = z.discriminatedUnion("type", [
   messageCreatedEventSchema,
+  messageStreamEventSchema,
   conversationStateEventSchema,
   typingEventSchema,
 ]);
@@ -127,6 +170,7 @@ export type ConversationRoomEvent = z.infer<typeof conversationRoomEventSchema>;
 /** Events delivered in a workspace room. */
 export const workspaceRoomEventSchema = z.discriminatedUnion("type", [
   conversationActivityEventSchema,
+  knowledgeSourceEventSchema,
   typingEventSchema,
 ]);
 export type WorkspaceRoomEvent = z.infer<typeof workspaceRoomEventSchema>;

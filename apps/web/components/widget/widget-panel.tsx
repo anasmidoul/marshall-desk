@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  ArrowRightIcon,
   BookOpenIcon,
   ChevronDownIcon,
   SendHorizontalIcon,
@@ -201,22 +202,28 @@ export function WidgetAgentMessage({
   children,
   ...identity
 }: WidgetIdentity & { children: ReactNode }) {
-  const { agentOn, avatarUrl, avatarSeed } = identity;
   return (
     <WidgetReply
       name={identityTitle(identity)}
-      avatar={
-        agentOn ? (
-          <WidgetAvatar avatarUrl={avatarUrl} seed={avatarSeed} />
-        ) : (
-          <span className="flex size-8 items-center justify-center">
-            <UserRoundIcon className="size-3.5" aria-hidden />
-          </span>
-        )
-      }
+      avatar={<WidgetAgentAvatar {...identity} />}
     >
       {children}
     </WidgetReply>
+  );
+}
+
+/** The agent's avatar while it's on; a person icon for the workspace otherwise. */
+export function WidgetAgentAvatar({
+  agentOn,
+  avatarUrl,
+  avatarSeed,
+}: WidgetIdentity) {
+  return agentOn ? (
+    <WidgetAvatar avatarUrl={avatarUrl} seed={avatarSeed} />
+  ) : (
+    <span className="flex size-8 items-center justify-center">
+      <UserRoundIcon className="size-3.5" aria-hidden />
+    </span>
   );
 }
 
@@ -267,7 +274,10 @@ export function WidgetVisitorMessage({
   );
 }
 
-/** Suggested questions as chips; nothing when the list is empty. */
+/**
+ * Suggested questions as one list card under the greeting (aligned with the
+ * bubbles), a row per question; nothing when the list is empty.
+ */
 export function WidgetSuggestedQuestions({
   questions,
   onSelect,
@@ -283,18 +293,19 @@ export function WidgetSuggestedQuestions({
   return (
     <ul
       aria-label="Suggested questions"
-      className="flex flex-col items-end gap-2"
+      className="ml-10 flex shrink-0 flex-col divide-y overflow-hidden rounded-xl border bg-background"
     >
       {shown.map((question) => (
-        <li key={question} className="max-w-[85%]">
+        <li key={question}>
           <Button
             variant="widget-suggestion"
-            size="chip"
+            size="row"
             tabIndex={inert ? -1 : undefined}
             aria-disabled={inert || undefined}
             onClick={inert ? undefined : () => onSelect?.(question)}
           >
             {question}
+            <ArrowRightIcon aria-hidden />
           </Button>
         </li>
       ))}

@@ -103,6 +103,28 @@
   --animate-link-in: link-in 0.4s var(--ease-out-expo) both;
   --animate-typing-dot: typing-dot 1.2s ease-in-out infinite;
 
+  /* Dashboard: something arriving live, and a value swapping in place. */
+  --animate-arrive: arrive 0.2s var(--ease-out-expo) both;
+  --animate-swap: swap 0.2s var(--ease-out-expo) both;
+
+  @keyframes arrive {
+    from {
+      opacity: 0;
+      transform: translateY(4px);
+    }
+  }
+  @keyframes swap {
+    from {
+      opacity: 0;
+      filter: blur(2px);
+    }
+  }
+  @keyframes fade {
+    from {
+      opacity: 0;
+    }
+  }
+
   @keyframes reveal {
     from {
       opacity: 0;
@@ -290,19 +312,18 @@
 [data-accent="violet"] {
   --dashboard-accent: oklch(0.541 0.281 293.009);
 }
+/* The same shades as the widget presets below, all with white text. */
 [data-accent="pink"] {
-  --dashboard-accent: oklch(0.592 0.249 0.584);
+  --dashboard-accent: oklch(0.525 0.223 3.958);
 }
 [data-accent="red"] {
   --dashboard-accent: oklch(0.577 0.245 27.325);
 }
 [data-accent="orange"] {
-  --dashboard-accent: oklch(0.646 0.222 41.116);
-  --dashboard-accent-foreground: oklch(0.2 0.04 45);
+  --dashboard-accent: oklch(0.553 0.195 38.402);
 }
 [data-accent="green"] {
-  --dashboard-accent: oklch(0.627 0.194 149.214);
-  --dashboard-accent-foreground: oklch(0.2 0.05 152);
+  --dashboard-accent: oklch(0.527 0.154 150.069);
 }
 [data-accent="slate"] {
   --dashboard-accent: oklch(0.372 0.044 257.287);
@@ -370,20 +391,39 @@
 [data-widget-color="violet"] {
   --widget: oklch(0.541 0.281 293.009) /* tailwind violet-600 */;
 }
+/*
+ * Every preset carries white text at 4.5:1 or better, so pink, orange and
+ * green use the 700 shade (their 600 shades fall below that with white).
+ */
 [data-widget-color="pink"] {
-  --widget: oklch(0.592 0.249 0.584) /* tailwind pink-600 */;
+  --widget: oklch(0.525 0.223 3.958) /* tailwind pink-700 */;
 }
 [data-widget-color="red"] {
   --widget: oklch(0.577 0.245 27.325) /* tailwind red-600 */;
 }
 [data-widget-color="orange"] {
-  --widget: oklch(0.646 0.222 41.116) /* tailwind orange-600 */;
-  --widget-foreground: oklch(0.2 0.04 45);
+  --widget: oklch(0.553 0.195 38.402) /* tailwind orange-700 */;
 }
 [data-widget-color="green"] {
-  --widget: oklch(0.627 0.194 149.214) /* tailwind green-600 */;
-  --widget-foreground: oklch(0.2 0.05 152);
+  --widget: oklch(0.527 0.154 150.069) /* tailwind green-700 */;
 }
 [data-widget-color="slate"] {
   --widget: oklch(0.372 0.044 257.287) /* tailwind slate-700 */;
+}
+
+/* Live arrivals (useArrivals) and in-place swaps (useChangedSinceMount).
+   Reduced motion keeps the fade and drops the movement and blur. */
+@layer components {
+  [data-arrived] {
+    animation: var(--animate-arrive);
+  }
+  [data-swapped] {
+    animation: var(--animate-swap);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    [data-arrived],
+    [data-swapped] {
+      animation: fade 0.2s ease-out both;
+    }
+  }
 }

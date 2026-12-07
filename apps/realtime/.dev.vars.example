@@ -1,9 +1,14 @@
-# Copy to .dev.vars for `wrangler dev` and fill in the values. In production,
-# set each one with `wrangler secret put <NAME>` (secrets survive deploys).
+# Copy to .dev.vars for `wrangler dev` and fill in the values (see README.md).
+# Deployed Workers use secrets instead, set with `wrangler secret put <NAME>`
+# (add `--env dev` for the dev Worker); the value is read from stdin.
 #
 # APP_ORIGIN: Origin(s) allowed to open sockets, one origin or a
 # comma-separated list without spaces or paths, e.g. http://localhost:3000
 APP_ORIGIN=
+# Verifies visitor JWTs. Same value as VISITOR_JWT_SECRET in apps/web.
 VISITOR_JWT_SECRET=
+# Verifies owner room tickets. Same value as REALTIME_TICKET_SECRET in apps/web.
 REALTIME_TICKET_SECRET=
+# Bearer token for publishes from Next.js and the ingestion function.
+# Same value as REALTIME_PUBLISH_SECRET in apps/web.
 REALTIME_PUBLISH_SECRET=

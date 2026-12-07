@@ -39,7 +39,7 @@ The owner-written message a visitor sees first when opening the widget. It becom
 _Avoid_: Welcome message, intro
 
 **Suggested questions**:
-Up to four questions offered as tappable chips under the greeting, generated from the knowledge base.
+Up to four questions offered as a tappable list under the greeting, generated from the Ready knowledge sources and regenerated when they change. The owner can edit them; edited questions stop following the knowledge base until regenerated.
 _Avoid_: Quick replies, prompts, chips, badges
 
 **Autosave**:
@@ -57,7 +57,7 @@ Who is responsible for replying right now: **Agent** (the agent replies), **Wait
 _Avoid_: Status, mode, "AI" state
 
 **Handoff**:
-The move from Agent to Waiting. Happens automatically when the agent can't answer confidently, or when the visitor asks for a human.
+The move from Agent to Waiting. Happens automatically when no knowledge matches the question, the agent decides it can't answer from the knowledge it found, the visitor asks for a human (in words or with the button), or the agent fails to reply. The visitor is told a person has been notified.
 _Avoid_: Escalation, transfer
 
 **Takeover**:
@@ -69,7 +69,7 @@ The owner returning a conversation to the agent, moving it to Agent. The agent w
 _Avoid_: Handoff (that is the other direction), return, release
 
 **Attachment**:
-An image sent in a message. Visitors and the owner can send them; the agent cannot.
+An image sent in a message. Visitors and the owner can send them; the agent cannot. Deferred: not built in v1's current scope (the models are text-only).
 _Avoid_: File, upload, media
 
 ## Realtime

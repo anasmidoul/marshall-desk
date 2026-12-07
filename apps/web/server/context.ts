@@ -1,7 +1,9 @@
-import type {
-  ConversationRoomEvent,
-  WorkspaceRoomEvent,
-} from "@marshal-desk/shared";
+import type { RealtimePublisher } from "@marshal-desk/shared";
+
+import type { AgentRunner } from "./agent/pipeline";
+import type { QuestionGenerator } from "./suggested-questions";
+
+export type { RealtimeParty, RealtimePublisher } from "@marshal-desk/shared";
 
 /** The narrow view of the signed-in user that procedures and pages use. */
 export type SessionUser = {
@@ -63,22 +65,6 @@ export type KnowledgeStorage = {
   delete(key: string): Promise<void>;
 };
 
-/** The realtime Worker's parties: the inbox room and a conversation room. */
-export type RealtimeParty = "workspace" | "conversation";
-
-/**
- * Sends one event to a realtime room (ADR 0007). The route handlers pass the
- * HTTP publisher from `server/realtime/publish.ts`; tests pass a recorder.
- * Callers publish only after the database commit, inside `defer`.
- */
-export type RealtimePublisher = {
-  publish(
-    party: RealtimeParty,
-    room: string,
-    event: ConversationRoomEvent | WorkspaceRoomEvent,
-  ): Promise<void>;
-};
-
 /**
  * Initial context every caller supplies: the route handlers and the
  * server-side client pass the real Neon Auth reader (`getServerSession`), S3
@@ -96,6 +82,18 @@ export type InitialContext = {
    * in the app (it throws outside a request scope), inline in tests.
    */
   defer: (task: () => Promise<void>) => void;
+  /**
+   * The agent pipeline, run after `widget.sendMessage` commits a visitor
+   * message to a conversation in Agent: OpenAI in the route handlers, fake
+   * models in tests. Without it no agent reply is attempted.
+   */
+  agent?: AgentRunner;
+  /**
+   * Writes the suggested questions from the knowledge base: OpenAI in the
+   * route handlers, a fake in tests. Without it the stored questions are
+   * never regenerated.
+   */
+  suggestQuestions?: QuestionGenerator;
   /** The HTTP request, when there is one (not for the in-process client). */
   request?: Request;
 };

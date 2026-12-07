@@ -1,8 +1,10 @@
 ---
-status: accepted
+status: superseded by ADR-0008
 ---
 
 # OpenAI embeddings called directly, outside the AI Gateway
+
+> Superseded by [ADR 0008](0008-all-model-calls-go-to-openai-directly.md): all model calls, chat and embeddings, now go to OpenAI directly, and the Neon AI Gateway is not used.
 
 Chat models (classifier and answer) go through the Neon AI Gateway. Embeddings use OpenAI `text-embedding-3-small` (1536 dimensions) called directly with an OpenAI key, because the Neon AI Gateway offers no OpenAI embedding models; it only offers `qwen3-embedding-0-6b`, `gte-large-en` and `bge-large-en`.
 

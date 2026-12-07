@@ -652,7 +652,53 @@ describe("published events", () => {
     createdAt: "2026-12-04T10:00:00.000Z",
     authorName: "Anas",
     event: null,
+    chunkCount: 0,
   };
+
+  it("accepts a streamed agent reply for the room's conversation only", () => {
+    const stream = {
+      type: "message.stream",
+      conversationId: CID,
+      messageId: "0190a5b4-1111-7222-8333-555555555555",
+      seq: 3,
+      text: "Rentals start at",
+      status: "streaming",
+    };
+    expect(
+      parsePublishedEvent(conversationLobby, JSON.stringify(stream)).ok,
+    ).toBe(true);
+    expect(
+      parsePublishedEvent(
+        conversationLobby,
+        JSON.stringify({ ...stream, conversationId: OTHER_CID }),
+      ),
+    ).toMatchObject({ ok: false, status: 400 });
+    expect(
+      parsePublishedEvent(workspaceLobby, JSON.stringify(stream)),
+    ).toMatchObject({ ok: false, status: 400 });
+    expect(
+      parsePublishedEvent(
+        conversationLobby,
+        JSON.stringify({ ...stream, seq: -1 }),
+      ).ok,
+    ).toBe(false);
+  });
+
+  it("accepts a knowledge source status in the workspace room only", () => {
+    const status = {
+      type: "knowledge.source",
+      sourceId: "0190a5b4-1111-7222-8333-666666666666",
+      status: "failed",
+      failureReason: "No readable text found.",
+      updatedAt: "2026-12-04T10:00:00.000Z",
+    };
+    expect(parsePublishedEvent(workspaceLobby, JSON.stringify(status)).ok).toBe(
+      true,
+    );
+    expect(
+      parsePublishedEvent(conversationLobby, JSON.stringify(status)),
+    ).toMatchObject({ ok: false, status: 400 });
+  });
 
   it("accepts a message for the room's conversation", () => {
     const result = parsePublishedEvent(

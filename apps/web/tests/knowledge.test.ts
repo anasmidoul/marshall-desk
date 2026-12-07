@@ -359,10 +359,15 @@ describe("text sources", () => {
     await owner.client.dashboard.knowledge.remove({ id: created.id });
   });
 
-  it("renames without storing new content when only the title changes", async () => {
+  it("renames without storing new content when only the title of a Ready source changes", async () => {
     const created = await owner.client.dashboard.knowledge.createText({
       title: "FAQ",
       text: "Answers.",
+    });
+    // As ingestion leaves it.
+    await createWorkspaceDb(owner.workspace.id).knowledgeSource.update({
+      where: { id: created.id },
+      data: { status: "ready" },
     });
     owner.storage.calls = [];
     const renamed = await owner.client.dashboard.knowledge.updateText({
@@ -370,8 +375,40 @@ describe("text sources", () => {
       title: "FAQ 2",
       text: "Answers.",
     });
-    expect(renamed.title).toBe("FAQ 2");
+    expect(renamed).toMatchObject({ title: "FAQ 2", status: "ready" });
     expect(owner.storage.calls).toEqual([]);
+  });
+
+  it("retries a Failed text source when it is saved with the same text", async () => {
+    const created = await owner.client.dashboard.knowledge.createText({
+      title: "Returns",
+      text: "Thirty days.",
+    });
+    const db = createWorkspaceDb(owner.workspace.id);
+    const before = await db.knowledgeSource.update({
+      where: { id: created.id },
+      data: { status: "failed", failureReason: "Couldn't index this source." },
+    });
+    owner.storage.calls = [];
+
+    const saved = await owner.client.dashboard.knowledge.updateText({
+      id: created.id,
+      title: "Returns",
+      text: "Thirty days.",
+    });
+
+    expect(saved).toMatchObject({ status: "processing", failureReason: null });
+    const after = await db.knowledgeSource.findFirstOrThrow({
+      where: { id: created.id },
+    });
+    // A new object under a new key re-triggers ingestion; the old one goes.
+    expect(after.objectKey).not.toBe(before.objectKey);
+    expect(owner.storage.objects.has(after.objectKey)).toBe(true);
+    expect(owner.storage.objects.has(before.objectKey)).toBe(false);
+    expect(owner.storage.calls.map(([call]) => call)).toEqual([
+      "putText",
+      "delete",
+    ]);
   });
 
   it("validates title and text on the server", async () => {

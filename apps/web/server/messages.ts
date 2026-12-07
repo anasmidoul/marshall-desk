@@ -10,6 +10,7 @@ export const MESSAGE_SELECT = {
   createdAt: true,
   authorName: true,
   event: true,
+  chunkIds: true,
 } as const satisfies Partial<Record<keyof Message, true>>;
 
 type MessageRow = Pick<Message, keyof typeof MESSAGE_SELECT>;
@@ -24,6 +25,7 @@ export function toMessage(row: MessageRow): ConversationMessage {
     createdAt: row.createdAt.toISOString(),
     authorName: row.authorName,
     event: row.event,
+    chunkCount: row.chunkIds.length,
   };
 }
 

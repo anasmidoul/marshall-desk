@@ -13,7 +13,7 @@ Versions were checked against the npm registry on 2026-11-24. "Pinned" means ins
 | Language | TypeScript, strict mode | |
 | Validation | Zod 4 | Every trust boundary: oRPC contracts, forms, env vars, PartyKit messages |
 | Lint and format | ESLint + Prettier | `next lint` was removed in Next.js 16; run ESLint directly. No Biome |
-| Tests | Vitest | Only the conversation state machine and workspace isolation |
+| Tests | Vitest | Only the conversation state machine and workspace isolation. Agent quality is checked by the manual evaluation (see AI) |
 | Env loading | `dotenv` | `packages/db` loads `.env` for the Prisma CLI; `apps/web` (devDependency) loads `.env.local` for Vitest |
 
 ## Web app
@@ -47,7 +47,8 @@ Versions were checked against the npm registry on 2026-11-24. "Pinned" means ins
 | Migrations | Prisma Migrate over the direct (unpooled) URL | Custom SQL via `prisma migrate dev --create-only` for the `vector` extension and HNSW index |
 | Vectors | `Unsupported("vector(1536)")` + TypedSQL (`$queryRawTyped`) | Chunk inserts and similarity search; every TypedSQL query takes the workspace ID |
 | Isolation | Workspace-scoped Prisma client (client extension) handed out by oRPC middleware | No RLS, no Neon Data API |
-| Database roles | One application role (Next.js and Neon Functions); Neon owner role for migrations only | |
+| Database roles | One application role, `app_runtime` (Next.js and Neon Functions); Neon owner role for migrations only | The ingestion function's `DATABASE_URL` is overridden with the pooled `app_runtime` URL; otherwise Neon injects its own default connection string |
+| Database driver in the ingestion function | `PrismaNeon` from `packages/db` | Interactive transactions work in Neon Functions (verified 2026-12-06); no `pg` adapter |
 | Object Storage SDK | `@aws-sdk/client-s3` + `@aws-sdk/s3-request-presigner` 3.1184.x (`apps/web`) | Neon's documented S3 SDK. Client created lazily in `apps/web/server/storage.ts` with `forcePathStyle: true`, `requestChecksumCalculation`/`responseChecksumValidation: "WHEN_REQUIRED"` (default checksums break presigned PUTs on Neon) and `retryMode: "standard"`, `maxAttempts: 5` (backs off on 503 SlowDown) |
 
 ## Neon services
@@ -57,27 +58,55 @@ Declared in `neon.ts` and applied with `neon deploy`. Branches: development and 
 | Service | Use |
 | --- | --- |
 | Neon Auth (Managed Better Auth, `@neon/auth` 0.8.2) | Owner sign-in: email + password, magic link (existing accounts only, 15-minute links), Google. Email verification and password reset by 6-digit code. Shared Neon email sender. Own Google OAuth credentials before deploy. Required settings per branch: [NEON-AUTH.md](NEON-AUTH.md) |
-| `@neon/config` 1.14.x (root devDependency) | Types and `defineConfig` for `neon.ts`, which declares `auth: true` and the two storage buckets; Neon Auth settings live outside it |
+| `@neon/config` 1.14.x (root devDependency, already present) | Types and `defineConfig` for `neon.ts`, which declares `auth: true`, the two storage buckets and the `ingest` function with its trigger; Neon Auth settings live outside it |
 | Object Storage | Two buckets. `uploads`: private, knowledge files and text sources (`.txt`), attachments later, served with signed URLs. `user-profile-images`: `public_read`, agent avatars at immutable keys `avatars/<workspaceId>/<uuid>.<ext>`; the database stores the key and the server derives the URL from `AWS_ENDPOINT_URL_S3` (path-style). Both are declared in `neon.ts` |
-| Functions | Ingestion on `storage_object_created` (idempotent: deliveries can repeat); hourly cron for auto-close |
-| AI Gateway | Classifier and answer models |
+| Functions | One function, slug `ingest`, in top-level `functions/ingest/`. Details below |
+| Function Triggers | `storage_object_created` on bucket `uploads`, prefix `knowledge/`, invoking `ingest`. The auto-close cron is deferred (not in v1) |
+| AI Gateway | **Not used** ([ADR 0008](adr/0008-all-model-calls-go-to-openai-directly.md)); `neon.ts` declares no `aiGateway` |
 | Data API | **Off** |
 
+### Ingestion function
+
+- Declared in `neon.ts` with its trigger and deployed with `neon deploy`, to the Development branch only for now.
+- Env, passed in `neon.ts` as `{ value: process.env.X, required: true }` and resolved at deploy time: `DATABASE_URL` (the pooled `app_runtime` URL, overriding Neon's injected default), `OPENAI_API_KEY`, `REALTIME_PUBLISH_SECRET`, `REALTIME_PUBLISH_URL` (the dev Worker). Storage credentials are injected by Neon.
+- Rejects requests without the `X-Neon-Trigger-Invocation-Id` header.
+- Workspace comes only from the `KnowledgeSource` row found by object key.
+- Delivery is at-least-once and may be out of order:
+  - Row missing: answer 503 with `Retry-After` for a while (the row may not be committed yet), then a 2xx no-op.
+  - SHA-256 of the object equals the row's content hash and the status is Ready: no-op.
+  - Results are applied only if the row still points at this object key (conditional update), in one transaction that deletes the old chunks, inserts the new chunks and vectors, and sets Ready and the hash.
+  - After commit, a knowledge source status event is published to the workspace room. A failed publish never fails the work.
+- Failures set Failed with a readable reason.
+- Known limitation: a row can stay Processing if the trigger gives up retrying after 72 hours.
+
 ## AI
+
+All model calls go to OpenAI directly ([ADR 0008](adr/0008-all-model-calls-go-to-openai-directly.md)). No Neon AI Gateway; `@neon/ai-sdk-provider` is removed.
 
 | Concern | Choice | Notes |
 | --- | --- | --- |
 | SDK | Vercel AI SDK 7 (`ai` 7.x) | v7 renames: `fullStream` → `stream`, `system` → `instructions`, `experimental_output` → `output`, `onFinish` → `onEnd` |
-| Chat provider | `@neon/ai-sdk-provider` 1.6.x | Claims AI SDK v7 support but depends on v6-era provider packages; verify first in milestone 4. Fallback: `@ai-sdk/openai-compatible` pointed at the gateway's OpenAI-compatible endpoint |
-| Models | Classifier and answer models chosen during implementation | Both must accept images |
-| Embeddings | OpenAI `text-embedding-3-small` (1536 dims) via `@ai-sdk/openai` | Called directly, not through the gateway ([ADR 0004](adr/0004-openai-embeddings-outside-the-ai-gateway.md)). Ingestion and the agent pipeline must use the same model |
-| PDF parsing | `unpdf` | No OCR |
+| Provider | `@ai-sdk/openai` 4.x | Responses API for chat models. One `OPENAI_API_KEY` in Next.js and in the ingestion function |
+| Classifier model | `gpt-6-luna`, reasoning effort `none` | Strict JSON-schema output. Confirmed by the evaluation in `docs/eval/` (35/35 classes, no wrong Off-topic) |
+| Answer model | `gpt-6.1-terra`, reasoning effort `low` | Streaming plus a `handoff` tool (reason + visitor-facing message). Confirmed by the evaluation in `docs/eval/`. `gpt-6.2-sol` at `medium` scored the same with lower p90 latency; switch with `AGENT_ANSWER_MODEL` / `AGENT_ANSWER_EFFORT` |
+| Embeddings | `text-embedding-3-small`, 1536 dims, cosine | `EMBEDDING_MODEL` and `EMBEDDING_DIMENSIONS` in `packages/shared`, used by both the ingestion function and Next.js |
+| Config | `apps/web/server/agent/config.ts` | Defaults above; env overrides `AGENT_CLASSIFIER_MODEL`, `AGENT_CLASSIFIER_EFFORT`, `AGENT_ANSWER_MODEL`, `AGENT_ANSWER_EFFORT`, `AGENT_SIMILARITY_THRESHOLD` |
+| Similarity threshold | `0.2` (set by the evaluation; `AGENT_SIMILARITY_THRESHOLD`) | Minimum cosine similarity for a retrieved chunk; top 5 chunks above it |
+| Evaluation | `docs/eval/` cases + `apps/web/evals/agent.eval.ts` | Run manually with real OpenAI calls; not in CI |
+| PDF parsing | `unpdf` (ingestion function) | No OCR; a PDF with no text layer fails with "no readable text found". Markdown and TXT are read as text |
+| Chunking | At most 1,200 characters, up to 200 characters of overlap at a word boundary | Embeddings via `embedMany` (provider batch size, `maxParallelCalls: 2`) |
+
+- Always set reasoning effort explicitly: GPT-6 models default to `medium`, which costs seconds. `gpt-6.2-sol` and `gpt-6.2-astra` reject `none`.
+- Never use `gpt-5-nano` or `gpt-5-mini` (shut down 2026-12-11).
+- Put fixed instructions first in every request so prompt caching applies.
+- Models are text-only in v1: no image input.
 
 ## Realtime
 
 | Concern | Choice | Notes |
 | --- | --- | --- |
-| Server | `partyserver` on Cloudflare Workers + Durable Objects | Deployed with `wrangler`; config in `apps/realtime/wrangler.jsonc` (`nodejs_compat`, Durable Object bindings and migrations written by hand) |
+| Server | `partyserver` on Cloudflare Workers + Durable Objects | Deployed with `wrangler`; config in `apps/realtime/wrangler.jsonc` (`nodejs_compat`, Durable Object bindings and migrations written by hand). Free plan: SQLite-backed Durable Objects (`new_sqlite_classes`) |
+| Dev Worker | `marshalldesk-realtime-dev` at `https://marshalldesk-realtime-dev.marshal-desk-realtime.workers.dev` | `wrangler deploy --env dev`. Used by the Development branch's ingestion function and by local end-to-end checks; the production Worker is deployed at launch. See [apps/realtime/README.md](../apps/realtime/README.md) |
 | Client | `partysocket` 1.3.x (`usePartySocket` in `apps/web/lib/realtime/use-room.ts`) | The `query` function fetches a fresh room ticket or visitor JWT on every (re)connect and must reject with a real `Error` (issue #434) |
 | Docs | https://github.com/cloudflare/partykit | docs.partykit.io covers the shut-down hosted platform; its `partykit/server` API no longer applies |
 
@@ -86,8 +115,8 @@ Declared in `neon.ts` and applied with `neon deploy`. Branches: development and 
 | Concern | Choice | Notes |
 | --- | --- | --- |
 | Web app | Vercel, functions pinned to `fra1` | API route `maxDuration` 60 s; the agent pipeline runs in Next.js `after()`, which shares that limit |
-| Realtime | Cloudflare (own account) | |
-| Data, auth, storage, functions, AI gateway | Neon, `aws-eu-central-1` | |
+| Realtime | Cloudflare (own account), free plan | |
+| Data, auth, storage, functions | Neon, `aws-eu-central-1` | |
 | Observability | Platform logs only | No Sentry or analytics |
 
 ## Secrets
@@ -96,17 +125,14 @@ Kept in each platform's environment settings, never in the repo:
 
 - Neon database URLs (pooled for runtime, direct for migrations)
 - Neon Auth configuration and Google OAuth credentials
-- Neon AI Gateway token and base URL
-- OpenAI API key
-- Visitor JWT signing secret (shared by Next.js and PartyKit)
-- Room ticket secret (shared by Next.js and PartyKit; owner room tickets, [ADR 0007](adr/0007-realtime-rooms-and-owner-room-tickets.md))
-- PartyKit publish secret (shared by Next.js, Neon Functions and PartyKit)
-- Object storage credentials
+- OpenAI API key (Next.js and the ingestion function)
+- Visitor JWT signing secret (shared by Next.js and the realtime Worker)
+- Room ticket secret (shared by Next.js and the realtime Worker; owner room tickets, [ADR 0007](adr/0007-realtime-rooms-and-owner-room-tickets.md))
+- Realtime publish secret (shared by Next.js, the ingestion function and the realtime Worker)
+- The realtime Worker's allowed app origins (`APP_ORIGIN`)
+- Object storage credentials (Next.js; Neon injects them into functions)
 
 ## Not yet decided
 
-- Classifier and answer models.
-- DOCX support.
-- Chunk size and overlap; the similarity threshold value.
 - CI (whether type checks, lint and tests run automatically).
 - Production domain names for the dashboard, API and `widget.js`.

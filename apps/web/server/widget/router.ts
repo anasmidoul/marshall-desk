@@ -8,8 +8,13 @@ import { isAgentOn } from "@marshal-desk/shared";
 import { base } from "../base";
 import { publicationsFor, publishAfterCommit } from "../realtime/events";
 import {
+  refreshSuggestedQuestions,
+  suggestedQuestionsStale,
+} from "../suggested-questions";
+import {
+  agentIsOn,
   type HasReadySource,
-  noReadySource,
+  readySourceExists,
   readConversation,
   requestHuman,
   sendVisitorMessage,
@@ -20,13 +25,13 @@ import { embedOriginsAllowed, openVisitorSession } from "./session";
 import { mintVisitorToken } from "./tokens";
 
 export type WidgetRouterOptions = {
-  /** Production: no knowledge sources yet (milestone 3), so always false. */
+  /** Production: whether a knowledge source is Ready. */
   hasReadySource?: HasReadySource;
 };
 
 /** Built by a factory so tests can inject `hasReadySource`; the app uses `widgetRouter`. */
 export function createWidgetRouter({
-  hasReadySource = noReadySource,
+  hasReadySource = readySourceExists,
 }: WidgetRouterOptions = {}) {
   const config = base.widget.config.handler(
     async ({ input, context, errors }) => {
@@ -34,6 +39,29 @@ export function createWidgetRouter({
       if (!widget) throw errors.WIDGET_NOT_FOUND();
       const db = createWorkspaceDb(widget.workspaceId);
       const readySource = await hasReadySource(db);
+      const agentOn = isAgentOn({
+        agentEnabled: widget.agentEnabled,
+        hasReadySource: readySource,
+      });
+      let suggestedQuestions: string[] = [];
+      if (agentOn) {
+        const stored = await db.workspace.findUnique({
+          where: { id: widget.workspaceId },
+          select: { suggestedQuestions: true },
+        });
+        suggestedQuestions = stored?.suggestedQuestions ?? [];
+        // Out of date (a source changed since): this visitor gets the stored
+        // ones, the next one the regenerated ones.
+        const generate = context.suggestQuestions;
+        if (
+          generate &&
+          (await suggestedQuestionsStale(db, widget.workspaceId))
+        ) {
+          context.defer(async () => {
+            await refreshSuggestedQuestions(db, widget.workspaceId, generate);
+          });
+        }
+      }
       return {
         workspaceName: widget.workspaceName,
         agentName: widget.agentName,
@@ -44,11 +72,8 @@ export function createWidgetRouter({
         avatarUrl: widget.agentAvatarKey
           ? context.storage.publicUrl(widget.agentAvatarKey)
           : null,
-        agentOn: isAgentOn({
-          agentEnabled: widget.agentEnabled,
-          hasReadySource: readySource,
-        }),
-        suggestedQuestions: [],
+        agentOn,
+        suggestedQuestions,
       };
     },
   );
@@ -87,6 +112,23 @@ export function createWidgetRouter({
         (message) => message.sender === "visitor",
       );
       if (visitorMessage) {
+        const { agent } = context;
+        const conversationId = result.conversation.id;
+        // In Agent, the agent pipeline runs after the publications, in the
+        // same deferred task (so its events follow the visitor message's).
+        const runAgent =
+          agent && result.conversation.state === "agent"
+            ? () =>
+                agent({
+                  db: context.db,
+                  workspaceId: context.workspaceId,
+                  conversationId,
+                  visitorMessage,
+                  publisher: context.publisher,
+                  agentOn: () =>
+                    agentIsOn(context.db, context.workspaceId, hasReadySource),
+                })
+            : undefined;
         publishAfterCommit(
           context,
           publicationsFor({
@@ -103,6 +145,7 @@ export function createWidgetRouter({
             // existing one creates only the visitor message.
             created: result.created[0]!.sender !== "visitor",
           }),
+          runAgent,
         );
       }
       const reissued = result.conversationChanged

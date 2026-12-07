@@ -4,7 +4,7 @@ import {
   conversationRoomEventSchema,
   type ConversationRoomEvent,
 } from "@marshal-desk/shared";
-import { useQueryClient } from "@tanstack/react-query";
+import { skipToken, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef } from "react";
 
 import {
@@ -14,6 +14,7 @@ import {
 import { useDashboardRealtime } from "@/components/realtime/dashboard-realtime";
 import { useOwnerRoom } from "@/components/realtime/use-owner-room";
 import { orpc } from "@/lib/orpc/client";
+import { useStreamingReplies } from "@/lib/realtime/streaming-replies";
 
 /** At most one "typing" per this long while the owner keeps typing. */
 const TYPING_THROTTLE_MS = 2_000;
@@ -23,12 +24,42 @@ const TYPING_IDLE_MS = 3_000;
 /**
  * The open conversation's room: new messages and state changes patch its
  * cached detail (and the list entry's state), visitor typing feeds the
- * typing store, and the owner's typing goes out. Every open of the room
- * (the first one too) refetches the conversation from Postgres.
+ * typing store, the agent's replies being written are kept for the thread,
+ * and the owner's typing goes out. Every open of the room
+ * (the first one and every reconnect) refetches the conversation from
+ * Postgres.
  */
 export function useConversationRoom(conversationId: string | null) {
   const queryClient = useQueryClient();
   const { typing } = useDashboardRealtime();
+
+  const resync = useCallback(() => {
+    if (!conversationId) return;
+    void queryClient.invalidateQueries({
+      queryKey: orpc.dashboard.conversations.get.queryKey({
+        input: { id: conversationId },
+      }),
+    });
+  }, [conversationId, queryClient]);
+
+  // The state, from the same query as the open conversation's history.
+  const { data: state = null } = useQuery({
+    ...orpc.dashboard.conversations.get.queryOptions({
+      input: conversationId ? { id: conversationId } : skipToken,
+    }),
+    refetchOnWindowFocus: false,
+    select: (detail) => (detail.id === conversationId ? detail.state : null),
+  });
+
+  // Replies show only while the agent has the conversation. One with text
+  // that went quiet may have been saved without its event: refetch.
+  const streaming = useStreamingReplies(conversationId, {
+    active: state === "agent",
+    onDropped: (dropped) => {
+      if (dropped.some((reply) => reply.text !== "")) resync();
+    },
+  });
+  const { apply: applyStream, finish: finishStream } = streaming;
 
   const onEvent = useCallback(
     (event: ConversationRoomEvent) => {
@@ -42,10 +73,15 @@ export function useConversationRoom(conversationId: string | null) {
         }
         return;
       }
+      if (event.type === "message.stream") {
+        applyStream(event);
+        return;
+      }
       if (event.type === "message.created") {
         if (event.message.sender === "visitor") {
           typing.set(event.conversationId, false);
         }
+        if (event.message.sender === "agent") finishStream(event.message.id);
         queryClient.setQueryData(
           detailKey,
           (detail) => detail && applyMessageToDetail(detail, event.message),
@@ -73,26 +109,21 @@ export function useConversationRoom(conversationId: string | null) {
         ),
       );
     },
-    [conversationId, queryClient, typing],
+    [conversationId, queryClient, typing, applyStream, finishStream],
   );
-
-  const onOpen = useCallback(() => {
-    if (!conversationId) return;
-    void queryClient.invalidateQueries({
-      queryKey: orpc.dashboard.conversations.get.queryKey({
-        input: { id: conversationId },
-      }),
-    });
-  }, [conversationId, queryClient]);
 
   const { sendTyping } = useOwnerRoom({
     conversationId,
     schema: conversationRoomEventSchema,
     onEvent,
-    onOpen,
+    onOpen: resync,
   });
 
-  return { ownerTyping: useOwnerTyping(sendTyping, conversationId) };
+  return {
+    ownerTyping: useOwnerTyping(sendTyping, conversationId),
+    /** The agent's replies being written in this conversation. */
+    streamingReplies: streaming.replies,
+  };
 }
 
 /**
