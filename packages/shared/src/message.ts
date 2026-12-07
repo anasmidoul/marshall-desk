@@ -7,7 +7,12 @@ export const MESSAGE_SENDERS = ["visitor", "agent", "owner", "system"] as const;
 export type MessageSender = (typeof MESSAGE_SENDERS)[number];
 
 /** What a system message records; shown as a centered line to both sides. */
-export const SYSTEM_EVENTS = ["waiting", "takeover", "closed"] as const;
+export const SYSTEM_EVENTS = [
+  "waiting",
+  "takeover",
+  "closed",
+  "handback",
+] as const;
 export type SystemEventKind = (typeof SYSTEM_EVENTS)[number];
 
 /** Longest chat message (PRD "Limits"). */
@@ -30,5 +35,7 @@ export const messageSchema = z.object({
   authorName: z.string().nullable(),
   /** System messages only. */
   event: z.enum(SYSTEM_EVENTS).nullable(),
+  /** Agent answers: how many knowledge chunks they were grounded in (the inbox lists them). */
+  chunkCount: z.number().int().min(0),
 });
 export type ConversationMessage = z.infer<typeof messageSchema>;

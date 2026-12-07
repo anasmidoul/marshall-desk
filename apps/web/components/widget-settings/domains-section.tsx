@@ -7,6 +7,7 @@ import { GlobeIcon, PlusIcon, XIcon } from "lucide-react";
 import { useId, useState, type FormEvent } from "react";
 
 import { describedBy } from "@/components/auth/field-a11y";
+import { TooltipButton } from "@/components/dashboard/tooltip-button";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Field, FieldError, FieldLabel } from "@/components/ui/field";
@@ -153,10 +154,11 @@ export function DomainsSection({ domains, onSaved }: DomainsSectionProps) {
                 aria-hidden
               />
               <span className="min-w-0 flex-1 truncate">{domain}</span>
-              <Button
+              <TooltipButton
                 variant="ghost"
                 size="icon-sm"
-                aria-label={`Remove ${domain}`}
+                label={`Remove ${domain}`}
+                tooltip="Remove"
                 disabled={removing !== null}
                 onClick={() => {
                   setError(null);
@@ -164,7 +166,7 @@ export function DomainsSection({ domains, onSaved }: DomainsSectionProps) {
                 }}
               >
                 {removing === domain ? <Spinner aria-hidden /> : <XIcon />}
-              </Button>
+              </TooltipButton>
             </li>
           ))}
           <li className="flex min-h-12 items-center gap-3 px-(--card-spacing) py-2">

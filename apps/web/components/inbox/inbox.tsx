@@ -9,7 +9,7 @@ import {
 } from "lucide-react";
 import { useDefaultLayout, usePanelRef } from "react-resizable-panels";
 import { useSuspenseQuery } from "@tanstack/react-query";
-import { useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 
 import { ConversationList } from "@/components/inbox/conversation-list";
 import { ConversationView } from "@/components/inbox/conversation-view";
@@ -31,9 +31,18 @@ import {
   type InboxActions,
   type InboxTab,
 } from "@/components/inbox/use-inbox";
+import {
+  useConversationRoom,
+  type OwnerTyping,
+} from "@/components/inbox/use-conversation-room";
 import { VisitorDetails } from "@/components/inbox/visitor-details";
+import {
+  useDashboardRealtime,
+  useVisitorTyping,
+} from "@/components/realtime/dashboard-realtime";
 import { orpc } from "@/lib/orpc/client";
 import { cn } from "@/lib/utils";
+import { TooltipButton } from "@/components/dashboard/tooltip-button";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import {
@@ -109,6 +118,7 @@ type InboxModel = {
   open: (id: string) => void;
   close: () => void;
   actions: InboxActions;
+  ownerTyping: OwnerTyping;
 };
 
 function ListPane({
@@ -168,13 +178,20 @@ function ListPane({
           />
           {query && (
             <InputGroupAddon align="inline-end">
-              <InputGroupButton
-                size="icon-xs"
-                aria-label="Clear search"
-                onClick={() => setQuery("")}
-              >
-                <XIcon />
-              </InputGroupButton>
+              <Tooltip>
+                <TooltipTrigger
+                  render={
+                    <InputGroupButton
+                      size="icon-xs"
+                      aria-label="Clear search"
+                      onClick={() => setQuery("")}
+                    />
+                  }
+                >
+                  <XIcon />
+                </TooltipTrigger>
+                <TooltipContent>Clear search</TooltipContent>
+              </Tooltip>
             </InputGroupAddon>
           )}
         </InputGroup>
@@ -186,6 +203,7 @@ function ListPane({
               <ConversationList
                 label={`${label} conversations`}
                 conversations={lists[value]}
+                scope={query}
                 selectedId={selected?.id ?? null}
                 selectOnFocus={selectOnFocus}
                 now={now}
@@ -327,6 +345,7 @@ function DesktopInbox({ model }: { model: InboxModel }) {
             <ConversationView
               conversation={model.selected}
               actions={model.actions}
+              ownerTyping={model.ownerTyping}
               detailsToggle={
                 <DetailsButton
                   pressed={detailsVisible}
@@ -362,14 +381,14 @@ function DesktopInbox({ model }: { model: InboxModel }) {
         >
           <div className="flex h-16 shrink-0 items-center justify-between gap-2 border-b pr-3 pl-4">
             <h2 className="text-base font-semibold">Details</h2>
-            <Button
+            <TooltipButton
               variant="ghost"
               size="icon-sm"
-              aria-label="Hide visitor details"
+              label="Hide visitor details"
               onClick={toggleDetails}
             >
               <XIcon />
-            </Button>
+            </TooltipButton>
           </div>
           <ScrollArea className="min-h-0 flex-1">
             {model.selected ? (
@@ -412,6 +431,7 @@ function TabletInbox({ model }: { model: InboxModel }) {
               <ConversationView
                 conversation={model.selected}
                 actions={model.actions}
+                ownerTyping={model.ownerTyping}
                 detailsToggle={
                   <DetailsButton onClick={() => setDetailsOpen(true)} />
                 }
@@ -449,6 +469,7 @@ function PhoneInbox({ model }: { model: InboxModel }) {
         <ConversationView
           conversation={model.selected}
           actions={model.actions}
+          ownerTyping={model.ownerTyping}
           onBack={model.close}
           detailsToggle={<DetailsButton onClick={() => setDetailsOpen(true)} />}
         />
@@ -478,14 +499,24 @@ export function Inbox({ owner }: { owner: OwnerProfile }) {
       // The widget key seeds the generated avatar everywhere (the public
       // embed has no workspace ID), so the inbox, Home and the widget match.
       avatarSeed: settings.widgetKey,
-      // Off until knowledge sources can be Ready (milestone 3).
-      on: false,
+      on: settings.agentOn,
     }),
-    [settings.agentName, settings.avatarUrl, settings.widgetKey],
+    [
+      settings.agentName,
+      settings.avatarUrl,
+      settings.widgetKey,
+      settings.agentOn,
+    ],
   );
   const [measureRef, layout] = useInboxLayout();
   const now = useNow();
-  const { conversations, actions } = useInboxConversations();
+  const { conversations: loaded, actions } = useInboxConversations(
+    settings.agentName,
+  );
+  const typingIds = useVisitorTyping();
+  const conversations = loaded.map((c) =>
+    typingIds.has(c.id) ? { ...c, typing: true } : c,
+  );
   const [selectedId, select] = useSelectedConversationId();
   const [tab, setTab] = useState<InboxTab>("open");
   const [query, setQuery] = useState("");
@@ -497,8 +528,22 @@ export function Inbox({ owner }: { owner: OwnerProfile }) {
     sorted.find((c) => inTab(c, tab) && matchesSearch(c, query)) ?? null;
   const summary = fromUrl ?? (layout && layout !== "phone" ? firstInTab : null);
   const history = useConversationHistory(summary?.id ?? null);
+  const { ownerTyping, streamingReplies } = useConversationRoom(
+    summary?.id ?? null,
+  );
   // The loaded history is the fresher copy; the list entry stands in meanwhile.
-  const selected = summary && (history ?? summary);
+  const selected =
+    summary &&
+    (history
+      ? { ...history, typing: summary.typing, replies: streamingReplies }
+      : summary);
+  // New visitor messages in the open conversation (focused tab) stay read.
+  const { setOpenConversation } = useDashboardRealtime();
+  const openId = selected?.id ?? null;
+  useEffect(() => {
+    setOpenConversation(openId);
+    return () => setOpenConversation(null);
+  }, [openId, setOpenConversation]);
 
   const lists = Object.fromEntries(
     TABS.map(({ value }) => [
@@ -539,12 +584,14 @@ export function Inbox({ owner }: { owner: OwnerProfile }) {
       if (selected) actions.markRead(selected.id);
       select(null);
     },
+    ownerTyping,
     actions: {
       ...actions,
       // Acting on the default (first) conversation pins it in the URL, so it
       // stays open when the action re-sorts the list.
       takeOver: (id) => (pin(id), actions.takeOver(id)),
       close: (id) => (pin(id), actions.close(id)),
+      handBack: (id) => (pin(id), actions.handBack(id)),
       sendReply: (id, body) => (pin(id), actions.sendReply(id, body)),
     },
   };

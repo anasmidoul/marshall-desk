@@ -33,9 +33,13 @@ const bubbleVariants = cva(
           "border-none *:data-[slot=bubble-content]:rounded-none *:data-[slot=bubble-content]:bg-transparent *:data-[slot=bubble-content]:p-0 [&>[data-slot=bubble-content]:is(button,a):hover]:bg-muted [&>[data-slot=bubble-content]:is(button,a):hover]:text-foreground dark:[&>[data-slot=bubble-content]:is(button,a):hover]:bg-muted/50",
         destructive:
           "*:data-[slot=bubble-content]:bg-destructive/10 *:data-[slot=bubble-content]:text-destructive dark:*:data-[slot=bubble-content]:bg-destructive/20 [&>[data-slot=bubble-content]:is(button,a):hover]:bg-destructive/20 dark:[&>[data-slot=bubble-content]:is(button,a):hover]:bg-destructive/30",
-        // Product: the agent's messages inside a card: a hairline, no fill.
+        // Product: a hairline, no fill.
         "outline-card":
           "*:data-[slot=bubble-content]:border-border *:data-[slot=bubble-content]:bg-transparent",
+        // Product: the agent's messages in the inbox. An accent border and a
+        // faint accent tint, so they read apart from the owner's filled replies.
+        agent:
+          "*:data-[slot=bubble-content]:border-primary/50 *:data-[slot=bubble-content]:bg-primary/5 dark:*:data-[slot=bubble-content]:bg-primary/10",
         // Product: the owner's messages. A primary fill whose Markdown (links,
         // inline code) stays legible on it. Streamdown renders safe links as
         // buttons (`data-streamdown="link"`, `text-primary`), so those too.

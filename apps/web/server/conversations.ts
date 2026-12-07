@@ -9,6 +9,7 @@ import type {
 } from "@marshal-desk/contract";
 import type { WorkspaceDb, WorkspaceTx } from "@marshal-desk/db";
 import {
+  handBackNotice,
   InvalidTransitionError,
   ownerReply,
   transition,
@@ -20,6 +21,8 @@ import { base } from "./base";
 import type { Session } from "./context";
 import { firstName, MESSAGE_SELECT, toMessage } from "./messages";
 import { requireWorkspace } from "./middleware";
+import { publicationsFor, publishAfterCommit } from "./realtime/events";
+import { agentIsOn } from "./widget/conversation";
 
 /** The list shows Waiting in full plus this many of the most recent others. */
 const LIST_LIMIT = 200;
@@ -192,8 +195,7 @@ type Failures = {
 
 /**
  * What a mutation changed: the conversation after the commit and the
- * messages it created. The realtime publisher (PR 3) sends `messages` and
- * `detail.state` after the transaction commits.
+ * messages it created, published by `publishMove` after the commit.
  */
 type MutationResult = {
   detail: ConversationDetail;
@@ -203,7 +205,7 @@ type MutationResult = {
 type MessageInput = {
   sender: "system" | "owner";
   body: string;
-  event?: "takeover" | "closed";
+  event?: "takeover" | "closed" | "handback";
   authorUserId?: string;
   authorName?: string;
 };
@@ -246,10 +248,20 @@ async function moveConversation(
     });
     if (moved.count === 0) throw fail.invalidState();
 
+    // The update above locks the row: stamp the messages after it, and after
+    // anything saved while we waited (an agent reply committed first), so the
+    // thread order matches the commit order.
+    const latest = await tx.message.findFirst({
+      where: { conversationId: id },
+      orderBy: { createdAt: "desc" },
+      select: { createdAt: true },
+    });
+    const at = Math.max(now.getTime(), (latest?.createdAt.getTime() ?? 0) + 1);
+
     const messages: ConversationMessage[] = [];
     for (const [index, message] of next.messages.entries()) {
       // One millisecond apart, so the thread order never depends on IDs.
-      const createdAt = new Date(now.getTime() + index);
+      const createdAt = new Date(at + index);
       const row = await tx.message.create({
         data: {
           // The scoped client sets and checks it too; the type wants it.
@@ -281,6 +293,32 @@ function takeoverMessage(session: Session): MessageInput {
   };
 }
 
+/**
+ * Publishes a committed owner move: its messages, the state when it changed,
+ * and the inbox activity previewing `latest` (the last created message).
+ */
+function publishMove(
+  context: Parameters<typeof publishAfterCommit>[0] & { workspaceId: string },
+  { detail, messages }: MutationResult,
+  stateChanged: boolean,
+) {
+  const latest = messages.at(-1);
+  if (!latest) return;
+  publishAfterCommit(
+    context,
+    publicationsFor({
+      workspaceId: context.workspaceId,
+      conversationId: detail.id,
+      messages,
+      state: detail.state,
+      lastActivityAt: detail.lastActivityAt,
+      stateChanged,
+      latestMessage: latest,
+      created: false,
+    }),
+  );
+}
+
 const procedures = base.dashboard.conversations;
 
 const list = procedures.list
@@ -300,7 +338,8 @@ const reply = procedures.reply
   .handler(async ({ context, input, errors }) => {
     const { session } = context;
     const now = new Date();
-    const { detail } = await moveConversation(
+    let stateChanged = false;
+    const result = await moveConversation(
       context,
       input.id,
       {
@@ -310,6 +349,7 @@ const reply = procedures.reply
       (state) => {
         // In Agent or Waiting the reply is a Takeover: its line comes first.
         const next = ownerReply(state);
+        stateChanged = next.state !== state;
         const owner: MessageInput = {
           sender: "owner",
           body: input.body,
@@ -325,13 +365,14 @@ const reply = procedures.reply
       },
       now,
     );
-    return detail;
+    publishMove(context, result, stateChanged);
+    return result.detail;
   });
 
 const takeOver = procedures.takeOver
   .use(requireWorkspace)
   .handler(async ({ context, input, errors }) => {
-    const { detail } = await moveConversation(
+    const result = await moveConversation(
       context,
       input.id,
       {
@@ -343,14 +384,15 @@ const takeOver = procedures.takeOver
         messages: [takeoverMessage(context.session)],
       }),
     );
-    return detail;
+    publishMove(context, result, true);
+    return result.detail;
   });
 
 const close = procedures.close
   .use(requireWorkspace)
   .handler(async ({ context, input, errors }) => {
     const now = new Date();
-    const { detail } = await moveConversation(
+    const result = await moveConversation(
       context,
       input.id,
       {
@@ -364,7 +406,94 @@ const close = procedures.close
       }),
       now,
     );
-    return detail;
+    publishMove(context, result, true);
+    return result.detail;
+  });
+
+/**
+ * Hand back (Waiting or Human → Agent), only while the agent is on. The
+ * agent waits for the visitor's next message; no run starts here.
+ */
+const handBack = procedures.handBack
+  .use(requireWorkspace)
+  .handler(async ({ context, input, errors }) => {
+    const exists = await context.db.conversation.count({
+      where: { id: input.id },
+    });
+    if (exists === 0) throw errors.CONVERSATION_NOT_FOUND();
+    if (!(await agentIsOn(context.db, context.workspaceId))) {
+      throw errors.AGENT_OFF();
+    }
+    const { agentName } = await context.db.workspace.findUniqueOrThrow({
+      where: { id: context.workspaceId },
+      select: { agentName: true },
+    });
+    const result = await moveConversation(
+      context,
+      input.id,
+      {
+        notFound: () => errors.CONVERSATION_NOT_FOUND(),
+        invalidState: () => errors.INVALID_STATE(),
+      },
+      (state) => ({
+        state: transition(state, "handBack"),
+        messages: [
+          {
+            sender: "system",
+            event: "handback",
+            body: handBackNotice(agentName),
+          },
+        ],
+      }),
+    );
+    publishMove(context, result, true);
+    return result.detail;
+  });
+
+/**
+ * The knowledge chunks an agent answer was grounded in. Chunks replaced or
+ * deleted since (source re-processed or removed) are counted as missing.
+ */
+const messageChunks = procedures.messageChunks
+  .use(requireWorkspace)
+  .handler(async ({ context, input, errors }) => {
+    const message = await context.db.message.findFirst({
+      where: {
+        id: input.messageId,
+        conversationId: input.id,
+        sender: "agent",
+      },
+      select: { chunkIds: true },
+    });
+    if (!message) throw errors.CONVERSATION_NOT_FOUND();
+    if (message.chunkIds.length === 0) return { chunks: [], missing: 0 };
+    const rows = await context.db.chunk.findMany({
+      where: { id: { in: message.chunkIds } },
+      select: {
+        id: true,
+        ordinal: true,
+        text: true,
+        sourceId: true,
+        source: { select: { title: true } },
+      },
+    });
+    // In the order the answer was given them (closest first).
+    const byId = new Map(rows.map((row) => [row.id, row]));
+    const chunks = message.chunkIds.flatMap((id) => {
+      const row = byId.get(id);
+      return row
+        ? [
+            {
+              id: row.id,
+              sourceId: row.sourceId,
+              sourceTitle: row.source.title,
+              ordinal: row.ordinal,
+              text: row.text,
+            },
+          ]
+        : [];
+    });
+    return { chunks, missing: message.chunkIds.length - chunks.length };
   });
 
 const markRead = procedures.markRead
@@ -379,5 +508,14 @@ const markRead = procedures.markRead
   });
 
 export const conversationsRouter = {
-  conversations: { list, get, reply, takeOver, close, markRead },
+  conversations: {
+    list,
+    get,
+    reply,
+    takeOver,
+    close,
+    handBack,
+    messageChunks,
+    markRead,
+  },
 };

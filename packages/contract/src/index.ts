@@ -4,6 +4,7 @@ import "@orpc/openapi/extensions/route";
 
 import {
   conversationStateSchema,
+  KNOWLEDGE_SOURCE_STATUSES,
   MESSAGE_MAX_LENGTH,
   messageSchema,
 } from "@marshal-desk/shared";
@@ -70,6 +71,9 @@ export const WIDGET_LIMITS = {
   avatarBytes: 2 * 1024 * 1024,
   /** Allowed domains per workspace (localhost is implicit and not counted). */
   allowedDomains: 20,
+  /** Suggested questions shown under the greeting, and the length of each. */
+  suggestedQuestions: 4,
+  suggestedQuestion: 120,
 } as const;
 
 export const AVATAR_CONTENT_TYPES = [
@@ -114,6 +118,8 @@ export const widgetSettingsSchema = z.object({
   color: widgetColorSchema,
   position: widgetPositionSchema,
   agentEnabled: z.boolean(),
+  /** The switch is on AND a knowledge source is Ready: the agent answers new messages. */
+  agentOn: z.boolean(),
   /** Public URL of the uploaded avatar, or null for the generated one. */
   avatarUrl: z.string().nullable(),
   /** Public random identifier used by the install snippet. */
@@ -136,6 +142,38 @@ export const updateWidgetSettingsInputSchema = z
   .refine((patch) => Object.keys(patch).length > 0, "Nothing to save.");
 export type UpdateWidgetSettingsInput = z.infer<
   typeof updateWidgetSettingsInputSchema
+>;
+
+// Suggested questions: generated from the knowledge base; the owner can edit
+// them, after which they stop following the knowledge base until regenerated.
+
+export const suggestedQuestionSchema = z
+  .string()
+  .trim()
+  .min(1, { message: "Write a question or remove it.", abort: true })
+  .max(WIDGET_LIMITS.suggestedQuestion, {
+    message: `Use ${WIDGET_LIMITS.suggestedQuestion} characters or fewer.`,
+    abort: true,
+  })
+  .regex(SAFE_LINE, "Use letters, numbers and punctuation only.");
+
+export const suggestedQuestionsSchema = z.object({
+  /** Up to four, in the order the widget shows them. */
+  questions: z.array(z.string()),
+  /** The owner changed them, so they no longer follow the knowledge base. */
+  edited: z.boolean(),
+});
+export type SuggestedQuestionsData = z.infer<typeof suggestedQuestionsSchema>;
+
+export const updateSuggestedQuestionsInputSchema = z.object({
+  questions: z
+    .array(suggestedQuestionSchema)
+    .max(WIDGET_LIMITS.suggestedQuestions, {
+      message: `Add up to ${WIDGET_LIMITS.suggestedQuestions} questions.`,
+    }),
+});
+export type UpdateSuggestedQuestionsInput = z.infer<
+  typeof updateSuggestedQuestionsInputSchema
 >;
 
 /** Raw domain input ("Example.com", "https://example.com/pricing"); the server normalizes it. */
@@ -168,6 +206,126 @@ export const avatarConfirmInputSchema = z.object({ key: z.string().max(300) });
 const dashboardErrors = {
   ...ownerErrors,
   NO_WORKSPACE: { message: "Create a workspace to continue." },
+} as const;
+
+// ---------------------------------------------------------------------------
+// Knowledge base (dashboard Home). Sources live in the private `uploads` bucket.
+
+export const KNOWLEDGE_LIMITS = {
+  fileBytes: 10 * 1024 * 1024,
+  fileName: 255,
+  textTitle: 120,
+  textChars: 50_000,
+} as const;
+
+/** Accepted file extensions and the content type each is stored with. */
+export const KNOWLEDGE_FILE_TYPES = {
+  pdf: "application/pdf",
+  md: "text/markdown",
+  markdown: "text/markdown",
+  txt: "text/plain",
+} as const;
+export type KnowledgeFileExtension = keyof typeof KNOWLEDGE_FILE_TYPES;
+
+/** The lowercase extension of an accepted file name, or null. */
+export function knowledgeFileExtension(
+  fileName: string,
+): KnowledgeFileExtension | null {
+  const dot = fileName.lastIndexOf(".");
+  if (dot <= 0) return null;
+  const extension = fileName.slice(dot + 1).toLowerCase();
+  return Object.hasOwn(KNOWLEDGE_FILE_TYPES, extension)
+    ? (extension as KnowledgeFileExtension)
+    : null;
+}
+
+export { KNOWLEDGE_SOURCE_STATUSES };
+
+export const knowledgeSourceSchema = z.object({
+  id: z.string(),
+  type: z.enum(["file", "text"]),
+  /** File name for files; the owner's title for text sources. */
+  title: z.string(),
+  /** Bytes for files, characters for text sources. */
+  size: z.number().int(),
+  status: z.enum(KNOWLEDGE_SOURCE_STATUSES),
+  failureReason: z.string().nullable(),
+  createdAt: z.iso.datetime(),
+  updatedAt: z.iso.datetime(),
+});
+export type KnowledgeSourceData = z.infer<typeof knowledgeSourceSchema>;
+
+const FILE_TYPE_MESSAGE = "Use a PDF, Markdown or TXT file.";
+
+export const knowledgeFileNameSchema = z
+  .string()
+  .trim()
+  .min(1, FILE_TYPE_MESSAGE)
+  .max(KNOWLEDGE_LIMITS.fileName, "Use a file name of 255 characters or fewer.")
+  // No control characters or path separators in what is shown as the title.
+  .regex(/^[^\p{Cc}/\\]*$/u, "Rename the file and try again.")
+  .refine((name) => knowledgeFileExtension(name) !== null, FILE_TYPE_MESSAGE);
+
+export const knowledgePresignInputSchema = z.object({
+  fileName: knowledgeFileNameSchema,
+  size: z
+    .number()
+    .int()
+    .positive("That file is empty.")
+    .max(KNOWLEDGE_LIMITS.fileBytes, "Files can be up to 10 MB."),
+});
+
+export const knowledgePresignOutputSchema = z.object({
+  key: z.string(),
+  uploadUrl: z.string(),
+  /** Headers the browser must send with the PUT (they are signed). */
+  headers: z.record(z.string(), z.string()),
+});
+
+export const knowledgeConfirmInputSchema = z.object({
+  key: z.string().max(300),
+  fileName: knowledgeFileNameSchema,
+});
+
+export const textSourceTitleSchema = z
+  .string()
+  .trim()
+  .min(1, "Enter a title.")
+  .max(KNOWLEDGE_LIMITS.textTitle, "Use 120 characters or fewer.");
+
+export const textSourceTextSchema = z
+  .string()
+  .refine((text) => text.trim().length > 0, "Enter the text.")
+  .refine(
+    (text) => text.length <= KNOWLEDGE_LIMITS.textChars,
+    "Text sources can be up to 50,000 characters.",
+  );
+
+export const textSourceInputSchema = z.object({
+  title: textSourceTitleSchema,
+  text: textSourceTextSchema,
+});
+
+const knowledgeSourceIdInputSchema = z.object({ id: z.uuid() });
+
+/** A knowledge source with every chunk (passage) the agent can retrieve from it, in order. */
+export const knowledgeSourceChunksSchema = z.object({
+  id: z.string(),
+  title: z.string(),
+  type: z.enum(["file", "text"]),
+  status: z.enum(KNOWLEDGE_SOURCE_STATUSES),
+  chunks: z.array(
+    z.object({ id: z.string(), ordinal: z.number().int(), text: z.string() }),
+  ),
+});
+export type KnowledgeSourceChunks = z.infer<typeof knowledgeSourceChunksSchema>;
+
+const knowledgeErrors = {
+  ...dashboardErrors,
+  KNOWLEDGE_SOURCE_NOT_FOUND: {
+    message: "That source no longer exists.",
+  },
+  STORAGE_UNAVAILABLE: { message: "Uploads aren't available right now." },
 } as const;
 
 // ---------------------------------------------------------------------------
@@ -221,11 +379,32 @@ export type ConversationDetail = z.infer<typeof conversationDetailSchema>;
 
 const conversationIdInputSchema = z.object({ id: z.uuid() });
 
+/** One knowledge chunk an agent answer was grounded in, as the inbox shows it. */
+export const usedChunkSchema = z.object({
+  id: z.string(),
+  sourceId: z.string(),
+  sourceTitle: z.string(),
+  ordinal: z.number().int(),
+  text: z.string(),
+});
+export type UsedChunk = z.infer<typeof usedChunkSchema>;
+
+export const messageChunksSchema = z.object({
+  chunks: z.array(usedChunkSchema),
+  /** Chunks the answer used that are gone since (source deleted or re-processed). */
+  missing: z.number().int().min(0),
+});
+export type MessageChunks = z.infer<typeof messageChunksSchema>;
+
 const conversationErrors = {
   ...dashboardErrors,
   CONVERSATION_NOT_FOUND: { message: "That conversation doesn't exist." },
   INVALID_STATE: {
     message: "That conversation has moved on. Refresh to see where it is.",
+  },
+  AGENT_OFF: {
+    message:
+      "The agent is off. Switch it on and add a Ready knowledge source to hand conversations back.",
   },
 } as const;
 
@@ -239,7 +418,7 @@ export const publicWidgetConfigSchema = z.object({
   avatarUrl: z.string().nullable(),
   /** Switch on AND a Ready knowledge source (milestone 3); false for now. */
   agentOn: z.boolean(),
-  /** Up to four; empty until the knowledge pipeline generates them. */
+  /** Up to four, shown under the greeting while the agent is on. */
   suggestedQuestions: z.array(z.string()),
 });
 export type PublicWidgetConfig = z.infer<typeof publicWidgetConfigSchema>;
@@ -285,6 +464,17 @@ export const widgetConversationSchema = z.object({
     .nullable(),
   messages: z.array(messageSchema),
 });
+
+/** A short-lived owner room ticket for the realtime Worker (ADR 0007). */
+export const roomTicketSchema = z.object({
+  token: z.string(),
+  /** Connect before this (about 60 s). */
+  expiresAt: z.iso.datetime(),
+  /** Room name: the workspace ID, or `<workspaceId>.<conversationId>`. */
+  room: z.string(),
+  party: z.enum(["workspace", "conversation"]),
+});
+export type RoomTicket = z.infer<typeof roomTicketSchema>;
 
 const visitorErrors = {
   VISITOR_UNAUTHORIZED: {
@@ -341,6 +531,48 @@ export const contract = {
         .errors(dashboardErrors)
         .input(updateWidgetSettingsInputSchema)
         .output(widgetSettingsSchema),
+    },
+    suggestedQuestions: {
+      get: oc
+        .route({
+          method: "GET",
+          path: "/dashboard/suggested-questions",
+          summary: "Get the suggested questions",
+          description:
+            "Generated from the Ready knowledge sources. When those changed and the owner hasn't edited the questions, they're regenerated first.",
+          tags: ["Widget settings"],
+        })
+        .errors(dashboardErrors)
+        .output(suggestedQuestionsSchema),
+      update: oc
+        .route({
+          method: "PUT",
+          path: "/dashboard/suggested-questions",
+          summary: "Replace the suggested questions with the owner's own",
+          description:
+            "Edited questions stop following the knowledge base until regenerated.",
+          tags: ["Widget settings"],
+        })
+        .errors(dashboardErrors)
+        .input(updateSuggestedQuestionsInputSchema)
+        .output(suggestedQuestionsSchema),
+      regenerate: oc
+        .route({
+          method: "POST",
+          path: "/dashboard/suggested-questions/regenerate",
+          summary:
+            "Generate the suggested questions from the knowledge base again",
+          description:
+            "Drops the owner's edits; the questions follow the knowledge base again.",
+          tags: ["Widget settings"],
+        })
+        .errors({
+          ...dashboardErrors,
+          GENERATION_FAILED: {
+            message: "Couldn't generate questions right now. Try again.",
+          },
+        })
+        .output(suggestedQuestionsSchema),
     },
     domains: {
       add: oc
@@ -427,6 +659,28 @@ export const contract = {
         .errors(conversationErrors)
         .input(conversationIdInputSchema)
         .output(conversationDetailSchema),
+      handBack: oc
+        .route({
+          method: "POST",
+          path: "/dashboard/conversations/{id}/hand-back",
+          summary: "Hand back to the agent (Waiting or Human → Agent)",
+          description:
+            "Refused while the agent is off. The agent answers the visitor's next message.",
+          tags: ["Inbox"],
+        })
+        .errors(conversationErrors)
+        .input(conversationIdInputSchema)
+        .output(conversationDetailSchema),
+      messageChunks: oc
+        .route({
+          method: "GET",
+          path: "/dashboard/conversations/{id}/messages/{messageId}/chunks",
+          summary: "The knowledge chunks an agent answer used",
+          tags: ["Inbox"],
+        })
+        .errors(conversationErrors)
+        .input(conversationIdInputSchema.extend({ messageId: z.uuid() }))
+        .output(messageChunksSchema),
       markRead: oc
         .route({
           method: "POST",
@@ -437,6 +691,20 @@ export const contract = {
         .errors(conversationErrors)
         .input(conversationIdInputSchema)
         .output(z.object({ ok: z.literal(true) })),
+    },
+    realtime: {
+      ticket: oc
+        .route({
+          method: "POST",
+          path: "/dashboard/realtime/ticket",
+          summary: "Mint a room ticket for the realtime Worker",
+          description:
+            "Without conversationId: the workspace room. With it: that conversation's room, after checking it belongs to the workspace.",
+          tags: ["Realtime"],
+        })
+        .errors(conversationErrors)
+        .input(z.object({ conversationId: z.uuid().optional() }).default({}))
+        .output(roomTicketSchema),
     },
     avatar: {
       presign: oc
@@ -481,6 +749,95 @@ export const contract = {
         })
         .errors(dashboardErrors)
         .output(widgetSettingsSchema),
+    },
+    knowledge: {
+      list: oc
+        .route({
+          method: "GET",
+          path: "/dashboard/knowledge",
+          summary: "List the knowledge sources, newest first",
+          tags: ["Knowledge base"],
+        })
+        .errors(dashboardErrors)
+        .output(z.array(knowledgeSourceSchema)),
+      presignFile: oc
+        .route({
+          method: "POST",
+          path: "/dashboard/knowledge/files/presign",
+          summary: "Get a presigned upload URL for a knowledge file",
+          tags: ["Knowledge base"],
+        })
+        .errors(knowledgeErrors)
+        .input(knowledgePresignInputSchema)
+        .output(knowledgePresignOutputSchema),
+      confirmFile: oc
+        .route({
+          method: "POST",
+          path: "/dashboard/knowledge/files/confirm",
+          summary: "Check an uploaded file and add it as a knowledge source",
+          description:
+            "A file with the same name as an existing file source replaces it.",
+          tags: ["Knowledge base"],
+        })
+        .errors({
+          ...knowledgeErrors,
+          INVALID_FILE: {
+            message: "Use a PDF, Markdown or TXT file up to 10 MB.",
+          },
+        })
+        .input(knowledgeConfirmInputSchema)
+        .output(knowledgeSourceSchema),
+      createText: oc
+        .route({
+          method: "POST",
+          path: "/dashboard/knowledge/texts",
+          summary: "Add a text source",
+          tags: ["Knowledge base"],
+        })
+        .errors(knowledgeErrors)
+        .input(textSourceInputSchema)
+        .output(knowledgeSourceSchema),
+      chunks: oc
+        .route({
+          method: "GET",
+          path: "/dashboard/knowledge/{id}/chunks",
+          summary: "A knowledge source and its chunks, in order",
+          tags: ["Knowledge base"],
+        })
+        .errors(knowledgeErrors)
+        .input(knowledgeSourceIdInputSchema)
+        .output(knowledgeSourceChunksSchema),
+      getText: oc
+        .route({
+          method: "GET",
+          path: "/dashboard/knowledge/texts/{id}",
+          summary: "A text source's title and text, for editing",
+          tags: ["Knowledge base"],
+        })
+        .errors(knowledgeErrors)
+        .input(knowledgeSourceIdInputSchema)
+        .output(textSourceInputSchema),
+      updateText: oc
+        .route({
+          method: "PUT",
+          path: "/dashboard/knowledge/texts/{id}",
+          summary: "Edit a text source (it is processed again)",
+          tags: ["Knowledge base"],
+        })
+        .errors(knowledgeErrors)
+        .input(knowledgeSourceIdInputSchema.extend(textSourceInputSchema.shape))
+        .output(knowledgeSourceSchema),
+      remove: oc
+        .route({
+          method: "DELETE",
+          path: "/dashboard/knowledge/{id}",
+          summary: "Delete a knowledge source and its stored content",
+          description: "Deleting a source that no longer exists succeeds.",
+          tags: ["Knowledge base"],
+        })
+        .errors(dashboardErrors)
+        .input(knowledgeSourceIdInputSchema)
+        .output(z.object({ ok: z.literal(true) })),
     },
   },
   widget: {
@@ -562,9 +919,13 @@ export const errorStatusMap = {
   DOMAIN_EXISTS: 409,
   DOMAIN_LIMIT: 409,
   INVALID_AVATAR: 400,
+  INVALID_FILE: 400,
+  KNOWLEDGE_SOURCE_NOT_FOUND: 404,
   STORAGE_UNAVAILABLE: 503,
+  GENERATION_FAILED: 503,
   CONVERSATION_NOT_FOUND: 404,
   INVALID_STATE: 409,
+  AGENT_OFF: 409,
   WIDGET_NOT_FOUND: 404,
   ORIGIN_NOT_ALLOWED: 403,
   VISITOR_UNAUTHORIZED: 401,

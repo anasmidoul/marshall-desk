@@ -1,5 +1,6 @@
 "use client";
 
+import { KNOWLEDGE_LIMITS } from "@marshal-desk/contract";
 import { useId, useState, type FormEvent } from "react";
 
 import { describedBy } from "@/components/auth/field-a11y";
@@ -27,8 +28,7 @@ import {
   InputGroupText,
   InputGroupTextarea,
 } from "@/components/ui/input-group";
-
-import { KNOWLEDGE_LIMITS } from "./mock-data";
+import { Spinner } from "@/components/ui/spinner";
 
 export type TextSourceValues = { title: string; text: string };
 
@@ -37,7 +37,8 @@ type TextSourceDialogProps = {
   onOpenChange: (open: boolean) => void;
   /** Set when editing an existing text source. */
   initial?: TextSourceValues;
-  onSubmit: (values: TextSourceValues) => void;
+  /** Resolves once saved (the dialog closes); rejects with the message to show. */
+  onSubmit: (values: TextSourceValues) => Promise<void>;
 };
 
 /** Add or edit a text source (title + text). Remounted per open by the caller. */
@@ -53,10 +54,13 @@ export function TextSourceDialog({
   const [title, setTitle] = useState(initial?.title ?? "");
   const [text, setText] = useState(initial?.text ?? "");
   const [errors, setErrors] = useState<{ title?: string; text?: string }>({});
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
   const editing = Boolean(initial);
 
-  function submit(event: FormEvent) {
+  async function submit(event: FormEvent) {
     event.preventDefault();
+    if (saving) return;
     const next = {
       title: title.trim() ? undefined : "Give this source a title.",
       text: text.trim()
@@ -65,8 +69,18 @@ export function TextSourceDialog({
     };
     setErrors(next);
     if (next.title || next.text) return;
-    onSubmit({ title: title.trim(), text });
-    onOpenChange(false);
+    setSaving(true);
+    setSaveError(null);
+    try {
+      await onSubmit({ title: title.trim(), text });
+      onOpenChange(false);
+    } catch (error) {
+      setSaveError(
+        error instanceof Error ? error.message : "Couldn't save. Try again.",
+      );
+    } finally {
+      setSaving(false);
+    }
   }
 
   return (
@@ -89,7 +103,7 @@ export function TextSourceDialog({
               <Input
                 id={titleId}
                 value={title}
-                maxLength={KNOWLEDGE_LIMITS.textSourceTitle}
+                maxLength={KNOWLEDGE_LIMITS.textTitle}
                 autoComplete="off"
                 placeholder="Opening hours"
                 onChange={(event) => setTitle(event.target.value)}
@@ -103,7 +117,7 @@ export function TextSourceDialog({
                 <InputGroupTextarea
                   id={textId}
                   value={text}
-                  maxLength={KNOWLEDGE_LIMITS.textSourceChars}
+                  maxLength={KNOWLEDGE_LIMITS.textChars}
                   className="max-h-72 min-h-40"
                   onChange={(event) => setText(event.target.value)}
                   {...describedBy(textId, errors.text, { hint: true })}
@@ -111,7 +125,7 @@ export function TextSourceDialog({
                 <InputGroupAddon align="block-end">
                   <InputGroupText className="ml-auto tabular-nums">
                     {text.length.toLocaleString("en")}/
-                    {KNOWLEDGE_LIMITS.textSourceChars.toLocaleString("en")}
+                    {KNOWLEDGE_LIMITS.textChars.toLocaleString("en")}
                   </InputGroupText>
                 </InputGroupAddon>
               </InputGroup>
@@ -124,12 +138,14 @@ export function TextSourceDialog({
               )}
             </Field>
           </FieldGroup>
+          {saveError && <FieldError role="alert">{saveError}</FieldError>}
           <DialogFooter>
             <DialogClose render={<Button variant="outline" />}>
               Cancel
             </DialogClose>
-            <Button type="submit">
+            <Button type="submit" disabled={saving}>
               {editing ? "Save source" : "Add source"}
+              {saving && <Spinner data-icon="inline-end" />}
             </Button>
           </DialogFooter>
         </form>

@@ -29,9 +29,6 @@ export const CONVERSATION_PARAM = "conversation";
 
 export type InboxTab = "open" | "waiting" | "closed";
 
-// STOPGAP(PR3): polling until realtime
-const POLLING = { refetchInterval: 4000, refetchOnWindowFocus: true } as const;
-
 /** Waiting first (it needs the owner), then newest activity first. */
 export function sortConversations(conversations: Conversation[]) {
   return [...conversations].sort((a, b) => {
@@ -103,10 +100,13 @@ const toConversations = (summaries: ConversationSummary[]) =>
   summaries.map((summary) => toConversation(summary));
 
 /** What the owner sees when an action fails. */
-export function actionErrorMessage(error: unknown): string {
+export function actionErrorMessage(error: unknown, agentName: string): string {
   if (error instanceof ORPCError) {
     if (error.code === "INVALID_STATE") {
       return "This conversation has moved on. It now shows where it is.";
+    }
+    if (error.code === "AGENT_OFF") {
+      return `${agentName} is off. Switch it on and add a Ready knowledge source to hand conversations back.`;
     }
     if (error.code === "CONVERSATION_NOT_FOUND") {
       return "This conversation no longer exists.";
@@ -123,13 +123,14 @@ export function actionErrorMessage(error: unknown): string {
  * (prefetched by the page), the open conversation's history, and the owner's
  * actions. Each action writes the returned detail into both caches.
  */
-export function useInboxConversations() {
+export function useInboxConversations(agentName: string) {
   const queryClient = useQueryClient();
   const listKey = orpc.dashboard.conversations.list.queryKey();
 
   const { data: conversations } = useSuspenseQuery({
+    // Realtime events patch it; a reconnect refetches it (DashboardRealtimeProvider).
     ...orpc.dashboard.conversations.list.queryOptions(),
-    ...POLLING,
+    refetchOnWindowFocus: false,
     select: toConversations,
   });
 
@@ -156,14 +157,20 @@ export function useInboxConversations() {
 
   const onError = useCallback(
     (failure: unknown, { id }: { id: string }) => {
-      setError({ id, message: actionErrorMessage(failure) });
+      setError({ id, message: actionErrorMessage(failure, agentName) });
+      // Refused because the agent is off: the inbox's on/off was stale.
+      if (failure instanceof ORPCError && failure.code === "AGENT_OFF") {
+        void queryClient.invalidateQueries({
+          queryKey: orpc.dashboard.settings.get.queryKey(),
+        });
+      }
       // Whatever moved it on, show where it is now.
       void queryClient.invalidateQueries({ queryKey: listKey });
       void queryClient.invalidateQueries({
         queryKey: orpc.dashboard.conversations.get.queryKey({ input: { id } }),
       });
     },
-    [queryClient, listKey],
+    [queryClient, listKey, agentName],
   );
 
   // Conversations with an action in flight: an action in one doesn't
@@ -195,6 +202,9 @@ export function useInboxConversations() {
   const close = useMutation(
     orpc.dashboard.conversations.close.mutationOptions(mutationCallbacks),
   );
+  const handBack = useMutation(
+    orpc.dashboard.conversations.handBack.mutationOptions(mutationCallbacks),
+  );
   const markReadMutation = useMutation(
     orpc.dashboard.conversations.markRead.mutationOptions(),
   );
@@ -218,6 +228,7 @@ export function useInboxConversations() {
     markRead,
     takeOver: (id: string) => takeOver.mutate({ id }),
     close: (id: string) => close.mutate({ id }),
+    handBack: (id: string) => handBack.mutate({ id }),
     /** Resolves once saved; rejects (keeping the draft) when it fails. */
     sendReply: async (id: string, body: string) => {
       await reply.mutateAsync({ id, body });
@@ -236,7 +247,7 @@ export function useConversationHistory(id: string | null) {
     ...orpc.dashboard.conversations.get.queryOptions({
       input: id ? { id } : skipToken,
     }),
-    ...POLLING,
+    refetchOnWindowFocus: false,
     select: detailToConversation,
   });
   return data?.id === id ? data : null;

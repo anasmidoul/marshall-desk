@@ -19,13 +19,11 @@ import {
   InputGroupAddon,
   InputGroupInput,
   InputGroupText,
-  InputGroupTextarea,
 } from "@/components/ui/input-group";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import {
   WIDGET_COLOR_LABELS,
   WIDGET_COLORS,
-  WIDGET_DARK_TEXT,
   type WidgetColor,
   type WidgetPosition,
 } from "@/components/widget/types";
@@ -52,15 +50,12 @@ type AppearanceSectionProps = {
   avatarSeed: string;
   color: WidgetColor;
   position: WidgetPosition;
-  greeting: string;
-  greetingError?: string;
   onAgentNameChange: (name: string) => void;
   onAvatarPick: (file: File | undefined) => void;
   onAvatarRemove: () => void;
   onAvatarRetry: () => void;
   onColorChange: (color: WidgetColor) => void;
   onPositionChange: (position: WidgetPosition) => void;
-  onGreetingChange: (greeting: string) => void;
 };
 
 /** How the agent introduces itself and how the widget looks. */
@@ -73,22 +68,18 @@ export function AppearanceSection({
   avatarSeed,
   color,
   position,
-  greeting,
-  greetingError,
   onAgentNameChange,
   onAvatarPick,
   onAvatarRemove,
   onAvatarRetry,
   onColorChange,
   onPositionChange,
-  onGreetingChange,
 }: AppearanceSectionProps) {
   const id = useId();
   const nameId = `${id}-name`;
   const avatarId = `${id}-avatar`;
   const colorId = `${id}-color`;
   const positionId = `${id}-position`;
-  const greetingId = `${id}-greeting`;
   const avatarBusy =
     avatarUpload.status === "uploading" || avatarUpload.status === "removing";
   const avatarError =
@@ -245,8 +236,7 @@ export function AppearanceSection({
               ))}
             </RadioGroup>
             <FieldDescription aria-live="polite">
-              {WIDGET_COLOR_LABELS[color]}, with{" "}
-              {WIDGET_DARK_TEXT.has(color) ? "dark" : "white"} text so it stays
+              {WIDGET_COLOR_LABELS[color]}, with white text so it stays
               readable.
             </FieldDescription>
           </div>
@@ -276,42 +266,6 @@ export function AppearanceSection({
               </RadioGroupItem>
             ))}
           </RadioGroup>
-        </Field>
-
-        <Field
-          orientation="row"
-          data-invalid={greetingError ? true : undefined}
-        >
-          <FieldContent>
-            <FieldLabel htmlFor={greetingId}>Greeting</FieldLabel>
-            <FieldDescription id={`${greetingId}-hint`}>
-              The first message visitors see. Suggested questions from your
-              knowledge base appear under it.
-            </FieldDescription>
-          </FieldContent>
-          <div className="flex min-w-0 flex-col gap-1.5">
-            <InputGroup>
-              <InputGroupTextarea
-                id={greetingId}
-                value={greeting}
-                rows={3}
-                maxLength={WIDGET_LIMITS.greeting}
-                className="min-h-20"
-                onChange={(event) => onGreetingChange(event.target.value)}
-                {...describedBy(greetingId, greetingError, { hint: true })}
-              />
-              <InputGroupAddon align="block-end">
-                <InputGroupText className="ml-auto text-xs tabular-nums">
-                  {greeting.length}/{WIDGET_LIMITS.greeting}
-                </InputGroupText>
-              </InputGroupAddon>
-            </InputGroup>
-            {greetingError && (
-              <FieldError id={`${greetingId}-error`}>
-                {greetingError}
-              </FieldError>
-            )}
-          </div>
         </Field>
       </FieldGroup>
     </SettingsSection>

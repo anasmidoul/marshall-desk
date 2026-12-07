@@ -1,13 +1,21 @@
 "use client";
 
 import type { ConversationMessage } from "@marshal-desk/shared";
-import { useMemo } from "react";
+import { useMemo, type ReactNode } from "react";
 import { Streamdown } from "streamdown";
 
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { Bubble, BubbleContent } from "@/components/ui/bubble";
+import {
+  Message,
+  MessageAvatar,
+  MessageContent,
+} from "@/components/ui/message";
+import { TypingDots } from "@/components/ui/typing-dots";
 import { generatedAvatar } from "@/lib/avatar";
 
 import {
+  WidgetAgentAvatar,
   WidgetAgentMessage,
   WidgetPlainText,
   WidgetReply,
@@ -15,10 +23,24 @@ import {
   type WidgetIdentity,
 } from "./widget-panel";
 
-/** Agent and owner replies render Markdown; visitor messages stay plain text. */
-export function WidgetMarkdown({ children }: { children: string }) {
+/**
+ * Agent and owner replies render Markdown; visitor messages stay plain text.
+ * A reply still being written renders in streaming mode, which completes
+ * unfinished Markdown (an open `**`, a half table) as it grows.
+ */
+export function WidgetMarkdown({
+  streaming = false,
+  children,
+}: {
+  streaming?: boolean;
+  children: string;
+}) {
   return (
-    <Streamdown mode="static" className="space-y-2">
+    <Streamdown
+      mode={streaming ? "streaming" : "static"}
+      isAnimating={streaming}
+      className="space-y-2"
+    >
       {children}
     </Streamdown>
   );
@@ -75,27 +97,43 @@ function systemText(message: ConversationMessage): string {
 /**
  * One conversation message. The conversation's first agent message is the
  * greeting, which the owner wrote as plain text; later agent messages are
- * Markdown.
+ * Markdown. An agent reply still being written (`streaming`) shows as the
+ * typing bubble until its first words arrive; it renders in the same place
+ * (and under the same key) as the saved message that replaces it.
  */
 export function WidgetConversationMessage({
   message,
   isGreeting,
   identity,
+  streaming = false,
 }: {
   message: ConversationMessage;
   isGreeting: boolean;
   identity: WidgetIdentity;
+  streaming?: boolean;
 }) {
   switch (message.sender) {
     case "visitor":
       return <WidgetVisitorMessage>{message.body}</WidgetVisitorMessage>;
     case "agent":
+      if (streaming && message.body.trim() === "") {
+        return (
+          <WidgetTypingIndicator
+            name={
+              identity.agentOn ? identity.agentName : identity.workspaceName
+            }
+            avatar={<WidgetAgentAvatar {...identity} />}
+          />
+        );
+      }
       return (
         <WidgetAgentMessage {...identity}>
           {isGreeting ? (
             <WidgetPlainText>{message.body}</WidgetPlainText>
           ) : (
-            <WidgetMarkdown>{message.body}</WidgetMarkdown>
+            <WidgetMarkdown streaming={streaming}>
+              {message.body}
+            </WidgetMarkdown>
           )}
         </WidgetAgentMessage>
       );
@@ -108,4 +146,42 @@ export function WidgetConversationMessage({
     case "system":
       return <WidgetNotice>{systemText(message)}</WidgetNotice>;
   }
+}
+
+/**
+ * Someone on the business's side is typing (the owner, or the agent before
+ * its first words): a reply bubble with three pulsing dots beside their
+ * avatar, like a message about to arrive. The name is for screen readers.
+ * Without an `avatar`, the owner's generated one.
+ */
+export function WidgetTypingIndicator({
+  name,
+  avatar,
+}: {
+  name: string;
+  avatar?: ReactNode;
+}) {
+  return (
+    <Message role="status" aria-live="polite">
+      <MessageAvatar>{avatar ?? <OwnerAvatar name={name} />}</MessageAvatar>
+      <MessageContent className="min-w-0">
+        <Bubble variant="widget-reply">
+          <BubbleContent className="text-muted-foreground">
+            <TypingDots />
+            <span className="sr-only">{name} is typing</span>
+          </BubbleContent>
+        </Bubble>
+      </MessageContent>
+    </Message>
+  );
+}
+
+function OwnerAvatar({ name }: { name: string }) {
+  const avatar = useMemo(() => generatedAvatar(`owner:${name}`), [name]);
+  return (
+    <Avatar>
+      <AvatarImage src={avatar} alt="" />
+      <AvatarFallback />
+    </Avatar>
+  );
 }

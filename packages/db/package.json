@@ -7,7 +7,7 @@
     "./unscoped": "./src/unscoped.ts"
   },
   "scripts": {
-    "generate": "prisma generate",
+    "generate": "prisma generate --sql",
     "migrate:dev": "prisma migrate dev",
     "migrate:deploy": "prisma migrate deploy",
     "postinstall": "prisma generate",

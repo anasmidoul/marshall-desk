@@ -19,7 +19,8 @@ const badgeVariants = cva(
           "hover:bg-muted hover:text-muted-foreground dark:hover:bg-muted/50",
         link: "text-primary underline-offset-4 hover:underline",
         // Product: a conversation the owner has (Human).
-        "accent-outline": "border-primary/40 text-primary-text",
+        "accent-outline":
+          "border-primary/40 text-primary-text [button]:cursor-pointer [button]:hover:bg-primary-soft",
         // Product: a Ready source.
         success: "bg-success text-success-foreground [a]:hover:bg-success/80",
         // Product: a Closed conversation.

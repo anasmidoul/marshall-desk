@@ -21,10 +21,19 @@ import { MESSAGE_SELECT, toMessage } from "../messages";
 
 /**
  * Whether the workspace has a Ready knowledge source (PRD "Agent on and
- * off"). There is no knowledge table until milestone 3, so production
- * answers false; tests inject another answer to exercise the Agent paths.
+ * off"). Production uses `readySourceExists`; tests may inject another
+ * answer to exercise either path without ingesting anything.
  */
 export type HasReadySource = (tx: WorkspaceTx) => Promise<boolean>;
+
+/** The real check: at least one of the workspace's sources is Ready. */
+export const readySourceExists: HasReadySource = async (tx) =>
+  (await tx.knowledgeSource.findFirst({
+    where: { status: "ready" },
+    select: { id: true },
+  })) !== null;
+
+/** Always "no Ready source": the agent is off whatever the switch says. */
 export const noReadySource: HasReadySource = async () => false;
 
 export type VisitorScope = {
@@ -70,6 +79,15 @@ async function agentOnFor(
   return { agentOn, greeting: workspace.greeting };
 }
 
+/** Whether the agent is on now: the switch is on and a source is Ready. */
+export async function agentIsOn(
+  db: WorkspaceTx,
+  workspaceId: string,
+  hasReadySource: HasReadySource = readySourceExists,
+): Promise<boolean> {
+  return (await agentOnFor(db, workspaceId, hasReadySource)).agentOn;
+}
+
 /** The conversation the token names, only if it is this visitor's (Closed included). */
 export async function readConversation(
   scope: VisitorScope,
@@ -111,7 +129,7 @@ function isUniqueViolation(error: unknown): boolean {
 export async function sendVisitorMessage(
   scope: VisitorScope,
   body: string,
-  hasReadySource: HasReadySource = noReadySource,
+  hasReadySource: HasReadySource = readySourceExists,
 ): Promise<SendResult> {
   // Two first messages at once (two tabs) both try to create a conversation;
   // the partial unique index lets one win and the loser retries, appending to
@@ -157,13 +175,31 @@ async function appendInTransaction(
   }
 
   if (conversation) {
+    // The row is locked now. A save that held the lock first (an agent reply,
+    // an owner reply) may carry a later timestamp than `now`, taken before
+    // the wait: this message goes after the latest one, so the thread order
+    // follows the commit order.
+    const latest = await tx.message.findFirst({
+      where: { conversationId: conversation.id },
+      orderBy: { createdAt: "desc" },
+      select: { createdAt: true },
+    });
+    const createdAt = new Date(
+      Math.max(now.getTime(), (latest?.createdAt.getTime() ?? 0) + 1),
+    );
+    if (createdAt.getTime() !== now.getTime()) {
+      await tx.conversation.updateMany({
+        where: { id: conversation.id },
+        data: { lastActivityAt: createdAt, lastVisitorMessageAt: createdAt },
+      });
+    }
     const message = await tx.message.create({
       data: {
         workspaceId: scope.workspaceId,
         conversationId: conversation.id,
         sender: "visitor",
         body,
-        createdAt: now,
+        createdAt,
       },
       select: MESSAGE_SELECT,
     });
@@ -241,7 +277,7 @@ export type RequestHumanResult =
  */
 export async function requestHuman(
   scope: VisitorScope,
-  hasReadySource: HasReadySource = noReadySource,
+  hasReadySource: HasReadySource = readySourceExists,
 ): Promise<RequestHumanResult> {
   return scope.db.transaction(async (tx) => {
     const { agentOn } = await agentOnFor(tx, scope.workspaceId, hasReadySource);

@@ -17,7 +17,12 @@ import { createRouterClient, ORPCError } from "@orpc/server";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import type { AvatarStorage, InitialContext, Session } from "@/server/context";
+import { disabledPublisher } from "@/server/realtime/publish";
 import { router } from "@/server/router";
+import { createS3KnowledgeStorage } from "@/server/storage";
+
+/** Knowledge storage is not used here; any bucket call fails as unconfigured. */
+const unconfiguredKnowledgeStorage = createS3KnowledgeStorage({});
 
 const runId = randomUUID().slice(0, 8);
 const createdWorkspaceIds = new Set<string>();
@@ -46,6 +51,9 @@ function clientFor(current: Session | null) {
   const context: InitialContext = {
     getSession: async () => current,
     storage: unusedStorage,
+    knowledgeStorage: unconfiguredKnowledgeStorage,
+    publisher: disabledPublisher,
+    defer: () => {},
   };
   return createRouterClient(router, { context });
 }

@@ -1,12 +1,18 @@
 "use client";
 
+import { useQuery } from "@tanstack/react-query";
 import {
+  ChevronDownIcon,
   CircleCheckIcon,
+  FileTextIcon,
   HourglassIcon,
+  Undo2Icon,
   UserRoundCheckIcon,
 } from "lucide-react";
+import { useState } from "react";
 import { Streamdown } from "streamdown";
 
+import { TypingDots } from "@/components/ui/typing-dots";
 import { useAgent } from "@/components/inbox/agent-context";
 import {
   AgentAvatar,
@@ -15,7 +21,15 @@ import {
 } from "@/components/inbox/avatars";
 import { formatTime } from "@/components/inbox/format";
 import type { Conversation, Message } from "@/components/inbox/model";
+import { SourceViewerDialog } from "@/components/knowledge/source-viewer-dialog";
+import { Badge } from "@/components/ui/badge";
 import { Bubble, BubbleContent } from "@/components/ui/bubble";
+import { Button } from "@/components/ui/button";
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from "@/components/ui/collapsible";
 import {
   Message as MessageRow,
   MessageAvatar,
@@ -25,17 +39,48 @@ import {
   MessageHeader,
 } from "@/components/ui/message";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Spinner } from "@/components/ui/spinner";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
+import { useArrivals } from "@/hooks/use-arrivals";
+import { orpc } from "@/lib/orpc/client";
+import type { StreamingReply } from "@/lib/realtime/streaming-replies";
+import { unsavedReplies } from "@/lib/realtime/streaming-replies";
 
 type ChatAuthor = "visitor" | "agent" | "owner";
 
+/** A message, or an agent reply still being written (realtime). */
+type ThreadMessage = Message & { streaming?: boolean };
+
 type ThreadItem =
   | { type: "system"; message: Message }
-  | { type: "group"; author: ChatAuthor; messages: Message[] };
+  | { type: "group"; author: ChatAuthor; messages: ThreadMessage[] };
+
+/** A streaming reply as the message it will become (same ID, same place). */
+function streamingMessage(
+  reply: StreamingReply,
+  conversationId: string,
+): ThreadMessage {
+  return {
+    id: reply.messageId,
+    conversationId,
+    sender: "agent",
+    body: reply.text,
+    createdAt: new Date(reply.startedAt),
+    authorName: null,
+    event: null,
+    chunkCount: 0,
+    streaming: true,
+  };
+}
 
 /** Messages closer than this from the same author share one group. */
 const GROUP_GAP_MS = 5 * 60_000;
 
-function toThreadItems(messages: Message[]): ThreadItem[] {
+function toThreadItems(messages: ThreadMessage[]): ThreadItem[] {
   const items: ThreadItem[] = [];
   for (const message of messages) {
     if (message.sender === "system") {
@@ -64,7 +109,7 @@ function toThreadItems(messages: Message[]): ThreadItem[] {
 }
 
 /** System events from the owner's side; the visitor sees the stored text. */
-function systemLine(message: Message) {
+function systemLine(message: Message, agentName: string) {
   switch (message.event) {
     case "waiting":
       return { icon: HourglassIcon, text: "Waiting for you to reply" };
@@ -72,13 +117,16 @@ function systemLine(message: Message) {
       return { icon: UserRoundCheckIcon, text: "You took over" };
     case "closed":
       return { icon: CircleCheckIcon, text: "Conversation closed" };
+    case "handback":
+      return { icon: Undo2Icon, text: `Handed back to ${agentName}` };
     default:
       return { icon: null, text: message.body };
   }
 }
 
 function SystemLine({ message }: { message: Message }) {
-  const { icon: Icon, text } = systemLine(message);
+  const agent = useAgent();
+  const { icon: Icon, text } = systemLine(message, agent.name);
   return (
     <p className="px-6 py-1 text-center text-xs text-balance text-muted-foreground">
       {Icon && (
@@ -95,9 +143,20 @@ function SystemLine({ message }: { message: Message }) {
   );
 }
 
-function Markdown({ children }: { children: string }) {
+/** A reply still being written renders in streaming mode (unfinished Markdown completes as it grows). */
+function Markdown({
+  streaming = false,
+  children,
+}: {
+  streaming?: boolean;
+  children: string;
+}) {
   return (
-    <Streamdown mode="static" className="space-y-2">
+    <Streamdown
+      mode={streaming ? "streaming" : "static"}
+      isAnimating={streaming}
+      className="space-y-2"
+    >
       {children}
     </Streamdown>
   );
@@ -105,37 +164,208 @@ function Markdown({ children }: { children: string }) {
 
 const AUTHOR = {
   visitor: { align: "start", bubble: "muted" },
-  agent: { align: "end", bubble: "outline-card" },
+  agent: { align: "end", bubble: "agent" },
   owner: { align: "end", bubble: "strong" },
 } as const;
 
 function MessageBody({
   message,
   author,
+  arrived,
 }: {
-  message: Message;
+  message: ThreadMessage;
   author: ChatAuthor;
+  /** Arrived while the thread was open: fades in once. */
+  arrived: boolean;
 }) {
+  const agent = useAgent();
   const { align, bubble } = AUTHOR[author];
+  const thinking = message.streaming && message.body.trim() === "";
   return (
-    <Bubble variant={bubble} align={align}>
-      <BubbleContent>
-        {author === "visitor" ? (
-          <p className="whitespace-pre-wrap">{message.body}</p>
+    <>
+      <Bubble
+        variant={bubble}
+        align={align}
+        role={thinking ? "status" : undefined}
+        data-arrived={arrived || undefined}
+      >
+        <BubbleContent>
+          {thinking ? (
+            <>
+              <TypingDots className="text-muted-foreground" />
+              <span className="sr-only">{agent.name} is typing</span>
+            </>
+          ) : author === "visitor" ? (
+            <p className="whitespace-pre-wrap">{message.body}</p>
+          ) : (
+            <Markdown streaming={message.streaming}>{message.body}</Markdown>
+          )}
+        </BubbleContent>
+      </Bubble>
+      {author === "agent" && message.chunkCount > 0 && (
+        <UsedSources
+          conversationId={message.conversationId}
+          messageId={message.id}
+          count={message.chunkCount}
+        />
+      )}
+    </>
+  );
+}
+
+/**
+ * Under an agent answer: the knowledge sources it was grounded in, by name,
+ * always visible. Opening shows the excerpts (chunks) it used.
+ */
+function UsedSources({
+  conversationId,
+  messageId,
+  count,
+}: {
+  conversationId: string;
+  messageId: string;
+  count: number;
+}) {
+  const [open, setOpen] = useState(false);
+  // The source open in the viewer.
+  const [viewing, setViewing] = useState<{ id: string; title: string } | null>(
+    null,
+  );
+  const { data, isPending, isError, refetch } = useQuery({
+    ...orpc.dashboard.conversations.messageChunks.queryOptions({
+      input: { id: conversationId, messageId },
+    }),
+    staleTime: Infinity,
+    retry: 1,
+  });
+  // Each source once, in the order the answer used them.
+  const sources = data
+    ? [
+        ...new Map(
+          data.chunks.map((chunk) => [
+            chunk.sourceId,
+            { id: chunk.sourceId, title: chunk.sourceTitle },
+          ]),
+        ).values(),
+      ]
+    : [];
+  return (
+    <Collapsible
+      open={open}
+      onOpenChange={setOpen}
+      className="flex w-full max-w-[80%] flex-col items-end gap-1.5"
+    >
+      <div className="flex max-w-full flex-wrap items-center justify-end gap-1.5 text-xs text-muted-foreground">
+        {isPending ? (
+          <span className="flex items-center gap-1.5">
+            <Spinner />
+            Loading sources…
+          </span>
+        ) : isError ? (
+          <span>
+            Couldn&apos;t load the sources.{" "}
+            <Button variant="link" size="inline" onClick={() => refetch()}>
+              Try again
+            </Button>
+          </span>
+        ) : sources.length === 0 ? (
+          <span>
+            {count === 1 ? "1 source" : `${count} sources`}, no longer in the
+            knowledge base
+          </span>
         ) : (
-          <Markdown>{message.body}</Markdown>
+          <>
+            <span>Sources</span>
+            {sources.map((source) => (
+              <Tooltip key={source.id}>
+                <TooltipTrigger
+                  render={
+                    <Badge
+                      variant="accent-outline"
+                      className="max-w-56 font-normal"
+                      render={
+                        <button
+                          type="button"
+                          aria-label={`Open ${source.title}`}
+                          onClick={() => setViewing(source)}
+                        />
+                      }
+                    />
+                  }
+                >
+                  <FileTextIcon data-icon="inline-start" aria-hidden />
+                  <span className="truncate">{source.title}</span>
+                </TooltipTrigger>
+                <TooltipContent>Open the whole source</TooltipContent>
+              </Tooltip>
+            ))}
+            <CollapsibleTrigger
+              render={
+                <Button
+                  variant="ghost"
+                  size="xs"
+                  className="-my-1 text-muted-foreground"
+                />
+              }
+            >
+              {open ? "Hide excerpts" : "Show excerpts"}
+              <ChevronDownIcon
+                data-icon="inline-end"
+                className="transition-transform group-aria-expanded/button:rotate-180 motion-reduce:transition-none"
+              />
+            </CollapsibleTrigger>
+          </>
         )}
-      </BubbleContent>
-    </Bubble>
+      </div>
+      <SourceViewerDialog
+        sourceId={viewing?.id ?? null}
+        title={viewing?.title}
+        usedChunkIds={data?.chunks.map((chunk) => chunk.id)}
+        onOpenChange={(isOpen) => {
+          if (!isOpen) setViewing(null);
+        }}
+      />
+      <CollapsibleContent className="w-full">
+        {data && (
+          <ul
+            aria-label="Knowledge used for this answer"
+            className="flex flex-col divide-y rounded-lg border text-xs"
+          >
+            {data.chunks.map((chunk) => (
+              <li key={chunk.id} className="flex flex-col gap-1 px-3 py-2.5">
+                <span className="flex min-w-0 items-baseline gap-1.5">
+                  <span className="truncate font-medium">
+                    {chunk.sourceTitle}
+                  </span>
+                  <span className="shrink-0 text-muted-foreground">
+                    · part {chunk.ordinal + 1}
+                  </span>
+                </span>
+                <p className="max-h-40 overflow-y-auto leading-relaxed whitespace-pre-wrap text-muted-foreground">
+                  {chunk.text}
+                </p>
+              </li>
+            ))}
+            {data.missing > 0 && (
+              <li className="px-3 py-2.5 text-muted-foreground">
+                {data.missing} no longer in the knowledge base
+              </li>
+            )}
+          </ul>
+        )}
+      </CollapsibleContent>
+    </Collapsible>
   );
 }
 
 function MessageGroupRow({
   item,
   conversation,
+  arrived,
 }: {
   item: Extract<ThreadItem, { type: "group" }>;
   conversation: Conversation;
+  arrived: (id: string) => boolean;
 }) {
   const agent = useAgent();
   const { align } = AUTHOR[item.author];
@@ -164,6 +394,7 @@ function MessageGroupRow({
             key={message.id}
             message={message}
             author={item.author}
+            arrived={arrived(message.id)}
           />
         ))}
         <MessageFooter>
@@ -185,15 +416,7 @@ function TypingIndicator({ conversation }: { conversation: Conversation }) {
       <MessageContent>
         <Bubble variant="muted">
           <BubbleContent>
-            <span className="flex h-5 items-center gap-1" aria-hidden>
-              {[0, 160, 320].map((delay) => (
-                <span
-                  key={delay}
-                  className="size-1.5 animate-bounce rounded-full bg-muted-foreground motion-reduce:animate-none"
-                  style={{ animationDelay: `${delay}ms` }}
-                />
-              ))}
-            </span>
+            <TypingDots className="text-muted-foreground" />
             <span className="sr-only">
               {conversation.visitor.label} is typing
             </span>
@@ -230,8 +453,28 @@ export function ConversationThread({
 }: {
   conversation: Conversation;
 }) {
+  // Messages already there when the thread opens (or finishes loading) stay
+  // still; ones that arrive while it's open fade in.
+  const ids = [
+    ...(conversation.messages ?? []).map((message) => message.id),
+    ...(conversation.replies ?? []).map((reply) => reply.messageId),
+  ];
+  const arrived = useArrivals(
+    ids,
+    `${conversation.id}:${conversation.messages ? "loaded" : "loading"}`,
+  );
   if (!conversation.messages) return <ThreadSkeleton />;
-  const items = toThreadItems(conversation.messages);
+  // Replies being written join the agent's group; the saved message takes
+  // over the same key and place, so the bubble doesn't flicker or repeat.
+  // Only while the agent has the conversation (a Takeover leaves no ghost).
+  const replies =
+    conversation.state === "agent"
+      ? unsavedReplies(conversation.replies ?? [], conversation.messages)
+      : [];
+  const items = toThreadItems([
+    ...conversation.messages,
+    ...replies.map((reply) => streamingMessage(reply, conversation.id)),
+  ]);
   return (
     <MessageGroup
       role="log"
@@ -246,6 +489,7 @@ export function ConversationThread({
             key={item.messages[0]!.id}
             item={item}
             conversation={conversation}
+            arrived={arrived}
           />
         ),
       )}

@@ -3,6 +3,7 @@
 import type { KeyboardEvent } from "react";
 
 import { useAgent } from "@/components/inbox/agent-context";
+import { useArrivals } from "@/hooks/use-arrivals";
 import { VisitorAvatar } from "@/components/inbox/avatars";
 import {
   STATE_LABELS,
@@ -46,17 +47,21 @@ function ConversationRow({
   selected,
   focusable,
   now,
+  arrived,
   onSelect,
 }: {
   conversation: Conversation;
   selected: boolean;
   focusable: boolean;
   now: Date;
+  /** Arrived while the list was open: fades in once. */
+  arrived: boolean;
   onSelect: (id: string) => void;
 }) {
   return (
     <div
       role="option"
+      data-arrived={arrived || undefined}
       id={`conversation-option-${conversation.id}`}
       data-id={conversation.id}
       aria-selected={selected}
@@ -123,6 +128,7 @@ export function ConversationList({
   now,
   onSelect,
   label,
+  scope,
 }: {
   conversations: Conversation[];
   selectedId: string | null;
@@ -130,7 +136,13 @@ export function ConversationList({
   now: Date;
   onSelect: (id: string) => void;
   label: string;
+  /** Rows shown when this changes (a new search) don't count as arrivals. */
+  scope?: string;
 }) {
+  const arrived = useArrivals(
+    conversations.map((c) => c.id),
+    scope,
+  );
   const focusableId = conversations.some((c) => c.id === selectedId)
     ? selectedId
     : conversations[0]?.id;
@@ -172,6 +184,7 @@ export function ConversationList({
           selected={conversation.id === selectedId}
           focusable={conversation.id === focusableId}
           now={now}
+          arrived={arrived(conversation.id)}
           onSelect={onSelect}
         />
       ))}

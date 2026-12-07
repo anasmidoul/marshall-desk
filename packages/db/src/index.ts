@@ -6,9 +6,19 @@
 export {
   createWorkspaceDb,
   WorkspaceScopeError,
+  type ChunkMatch,
+  type ChunkVectors,
+  type NewChunk,
+  type TransactionOptions,
   type WorkspaceDb,
   type WorkspaceTx,
 } from "./scoped";
+export {
+  findKnowledgeSourceByObjectKey,
+  KNOWLEDGE_OBJECT_KEY,
+  type IngestSource,
+} from "./knowledge";
+export { toVectorLiteral, VECTOR_DIMENSIONS } from "./vector";
 export {
   createWorkspaceForOwner,
   findMembershipByUserId,
@@ -17,7 +27,9 @@ export {
 export { findPublicWidgetByKey, type PublicWidget } from "./widget";
 export type {
   AllowedDomain,
+  Chunk,
   Conversation,
+  KnowledgeSource,
   Message,
   Visitor,
   Workspace,
@@ -25,6 +37,9 @@ export type {
 } from "../generated/prisma/client";
 export {
   ConversationState,
+  KnowledgeSourceStatus,
+  KnowledgeSourceType,
+  MessageClass,
   MessageSender,
   SystemEvent,
   WidgetColor,

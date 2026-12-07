@@ -34,16 +34,38 @@ export type WidgetMessage =
       /** Unread replies, shown as "(N) title" while the host tab is unfocused. */
       type: "unread";
       count: number;
+    }
+  | {
+      ns: typeof MESSAGE_NAMESPACE;
+      /**
+       * The iframe's own window gained or lost focus. With focus inside the
+       * iframe, the host window sees no event when the user switches to
+       * another app: the loader re-reads the host's focus and answers with
+       * `hostFocus`.
+       */
+      type: "focusChanged";
     };
 
 /** Loader → iframe. */
-export type HostMessage = {
-  ns: typeof MESSAGE_NAMESPACE;
-  /** Sent after `ready` and on every host resize. */
-  type: "viewport";
-  /** The open widget fills the screen. */
-  phone: boolean;
-};
+export type HostMessage =
+  | {
+      ns: typeof MESSAGE_NAMESPACE;
+      /** Sent after `ready` and on every host resize. */
+      type: "viewport";
+      /** The open widget fills the screen. */
+      phone: boolean;
+    }
+  | {
+      ns: typeof MESSAGE_NAMESPACE;
+      /**
+       * Whether the host tab is visible and focused (focus inside the iframe
+       * counts). Sent after `ready`, on every focus change of the host, and
+       * after every `focusChanged`: the iframe can't see the host's focus
+       * itself.
+       */
+      type: "hostFocus";
+      focused: boolean;
+    };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
@@ -68,16 +90,21 @@ export function isWidgetMessage(value: unknown): value is WidgetMessage {
         Number.isInteger(value.count) &&
         value.count >= 0
       );
+    case "focusChanged":
+      return true;
     default:
       return false;
   }
 }
 
 export function isHostMessage(value: unknown): value is HostMessage {
-  return (
-    isRecord(value) &&
-    value.ns === MESSAGE_NAMESPACE &&
-    value.type === "viewport" &&
-    typeof value.phone === "boolean"
-  );
+  if (!isRecord(value) || value.ns !== MESSAGE_NAMESPACE) return false;
+  switch (value.type) {
+    case "viewport":
+      return typeof value.phone === "boolean";
+    case "hostFocus":
+      return typeof value.focused === "boolean";
+    default:
+      return false;
+  }
 }
