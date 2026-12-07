@@ -184,7 +184,7 @@ importers:
 
   apps/realtime:
     dependencies:
-      '@marshal-desk/shared':
+      '@milo/shared':
         specifier: workspace:*
         version: link:../../packages/shared
       jose:
@@ -230,13 +230,13 @@ importers:
       '@hookform/resolvers':
         specifier: ^7.0.8
         version: 7.0.8(@standard-schema/spec@1.1.0)(ajv-formats@2.1.1(ajv@8.20.0))(ajv@8.20.0)(react-hook-form@7.92.0(@types/react@19.3.0)(react@19.3.0))(valibot@1.4.2(typescript@5.9.3))(zod@4.6.7)
-      '@marshal-desk/contract':
+      '@milo/contract':
         specifier: workspace:*
         version: link:../../packages/contract
-      '@marshal-desk/db':
+      '@milo/db':
         specifier: workspace:*
         version: link:../../packages/db
-      '@marshal-desk/shared':
+      '@milo/shared':
         specifier: workspace:*
         version: link:../../packages/shared
       '@neon/auth':
@@ -372,10 +372,10 @@ importers:
       '@aws-sdk/client-s3':
         specifier: ^3.1184.0
         version: 3.1184.0
-      '@marshal-desk/db':
+      '@milo/db':
         specifier: workspace:*
         version: link:../../packages/db
-      '@marshal-desk/shared':
+      '@milo/shared':
         specifier: workspace:*
         version: link:../../packages/shared
       ai:
@@ -397,7 +397,7 @@ importers:
 
   packages/contract:
     dependencies:
-      '@marshal-desk/shared':
+      '@milo/shared':
         specifier: workspace:*
         version: link:../shared
       '@orpc/contract':

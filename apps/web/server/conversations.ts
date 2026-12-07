@@ -3,11 +3,8 @@
 // membership, and all reads and writes go through the workspace-scoped client
 // in `context.db`. A conversation of another workspace is indistinguishable
 // from a missing one (CONVERSATION_NOT_FOUND).
-import type {
-  ConversationDetail,
-  ConversationSummary,
-} from "@marshal-desk/contract";
-import type { WorkspaceDb, WorkspaceTx } from "@marshal-desk/db";
+import type { ConversationDetail, ConversationSummary } from "@milo/contract";
+import type { WorkspaceDb, WorkspaceTx } from "@milo/db";
 import {
   handBackNotice,
   InvalidTransitionError,
@@ -15,7 +12,7 @@ import {
   transition,
   type ConversationMessage,
   type ConversationState,
-} from "@marshal-desk/shared";
+} from "@milo/shared";
 
 import { base } from "./base";
 import type { Session } from "./context";

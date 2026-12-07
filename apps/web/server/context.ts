@@ -1,9 +1,9 @@
-import type { RealtimePublisher } from "@marshal-desk/shared";
+import type { RealtimePublisher } from "@milo/shared";
 
 import type { AgentRunner } from "./agent/pipeline";
 import type { QuestionGenerator } from "./suggested-questions";
 
-export type { RealtimeParty, RealtimePublisher } from "@marshal-desk/shared";
+export type { RealtimeParty, RealtimePublisher } from "@milo/shared";
 
 /** The narrow view of the signed-in user that procedures and pages use. */
 export type SessionUser = {

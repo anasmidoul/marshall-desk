@@ -1,6 +1,6 @@
 // Step 2 for an On-topic message: embed it and find the closest chunks of the
 // workspace's knowledge base.
-import type { ChunkMatch, ChunkVectors } from "@marshal-desk/db";
+import type { ChunkMatch, ChunkVectors } from "@milo/db";
 import { embed, type EmbeddingModel } from "ai";
 
 import type { HistoryTurn } from "./prompts";

@@ -1,5 +1,5 @@
 // The agent evaluation (docs/eval/README.md): real OpenAI calls, run by hand
-// with `pnpm --filter @marshal-desk/web eval:agent`. Never part of `test`.
+// with `pnpm --filter @milo/web eval:agent`. Never part of `test`.
 import { fileURLToPath } from "node:url";
 
 import { defineConfig } from "vitest/config";

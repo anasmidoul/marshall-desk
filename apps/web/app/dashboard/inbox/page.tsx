@@ -10,7 +10,7 @@ import { orpc } from "@/lib/orpc/client";
 import { getQueryClient } from "@/lib/query/get-query-client";
 import { firstName } from "@/server/messages";
 
-export const metadata: Metadata = { title: "Inbox · MarshallDesk" };
+export const metadata: Metadata = { title: "Inbox · Milo" };
 
 export default function InboxPage() {
   // Fills the area under the 56 px header; each pane scrolls on its own.

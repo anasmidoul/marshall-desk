@@ -1,6 +1,6 @@
 "use client";
 
-import { MESSAGE_MAX_LENGTH } from "@marshal-desk/shared";
+import { MESSAGE_MAX_LENGTH } from "@milo/shared";
 import { SendHorizontalIcon } from "lucide-react";
 import { useId, useState, type KeyboardEvent, type Ref } from "react";
 

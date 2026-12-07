@@ -9,7 +9,7 @@ import { geistPixel } from "@/lib/fonts";
 import { cn } from "@/lib/utils";
 
 export const metadata: Metadata = {
-  title: "MarshallDesk: Stop Answering The Same Questions",
+  title: "Milo: Stop Answering The Same Questions",
   description:
     "One chat widget for your website. An agent answers your visitors from your own docs around the clock, and only hands you the conversations that need a person.",
 };

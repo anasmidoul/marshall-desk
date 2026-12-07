@@ -5,7 +5,7 @@
  */
 import { randomUUID } from "node:crypto";
 
-import { createWorkspaceDb } from "@marshal-desk/db";
+import { createWorkspaceDb } from "@milo/db";
 import { ORPCError } from "@orpc/server";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 

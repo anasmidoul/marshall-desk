@@ -3,7 +3,7 @@
 // granted only for a conversation the workspace-scoped client can see, and
 // another workspace's conversation is indistinguishable from a missing one.
 // A conversation ticket carries `cid` and opens only that room.
-import { conversationRoom, workspaceRoom } from "@marshal-desk/shared";
+import { conversationRoom, workspaceRoom } from "@milo/shared";
 
 import { base } from "../base";
 import { requireWorkspace } from "../middleware";

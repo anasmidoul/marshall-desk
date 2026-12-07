@@ -6,7 +6,7 @@
  */
 import { randomUUID } from "node:crypto";
 
-import { conversationRoom, workspaceRoom } from "@marshal-desk/shared";
+import { conversationRoom, workspaceRoom } from "@milo/shared";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { mintRoomTicket } from "@/server/realtime/ticket";
@@ -19,7 +19,7 @@ import {
   type RoomRef,
 } from "../../realtime/src/authorize";
 
-const APP_ORIGIN = "https://app.marshaldesk.test";
+const APP_ORIGIN = "https://app.milo.test";
 const SECRET_NAMES = ["REALTIME_TICKET_SECRET", "VISITOR_JWT_SECRET"] as const;
 const saved = new Map<string, string | undefined>();
 
@@ -32,7 +32,7 @@ beforeAll(() => {
     process.env[name] = `${name.toLowerCase()}-contract-test-0123456789abcdef`;
   }
   config = {
-    APP_ORIGIN: `https://preview.marshaldesk.test,${APP_ORIGIN}`,
+    APP_ORIGIN: `https://preview.milo.test,${APP_ORIGIN}`,
     REALTIME_TICKET_SECRET: process.env["REALTIME_TICKET_SECRET"]!,
     VISITOR_JWT_SECRET: process.env["VISITOR_JWT_SECRET"]!,
     REALTIME_PUBLISH_SECRET: "unused-publish-secret-0123456789abcdef",
@@ -62,7 +62,7 @@ const conversationLobby = (cid: string): RoomRef => ({
 function connect(lobby: RoomRef, token: string) {
   const party = lobby.className.toLowerCase();
   const url = new URL(
-    `https://realtime.marshaldesk.test/parties/${party}/${lobby.name}`,
+    `https://realtime.milo.test/parties/${party}/${lobby.name}`,
   );
   url.searchParams.set("_pk", "client-chosen");
   url.searchParams.set("token", token);

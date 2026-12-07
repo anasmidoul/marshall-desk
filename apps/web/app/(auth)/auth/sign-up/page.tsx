@@ -5,7 +5,7 @@ import { SignUpForm } from "@/components/auth/sign-up-form";
 import { SignedInGate } from "@/components/auth/signed-in-gate";
 
 export const metadata: Metadata = {
-  title: "Create your account · MarshallDesk",
+  title: "Create your account · Milo",
 };
 
 export default function SignUpPage() {

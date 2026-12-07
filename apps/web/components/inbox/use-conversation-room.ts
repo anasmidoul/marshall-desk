@@ -3,7 +3,7 @@
 import {
   conversationRoomEventSchema,
   type ConversationRoomEvent,
-} from "@marshal-desk/shared";
+} from "@milo/shared";
 import { skipToken, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef } from "react";
 

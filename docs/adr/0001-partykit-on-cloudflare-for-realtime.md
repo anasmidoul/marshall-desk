@@ -4,7 +4,7 @@ status: accepted
 
 # PartyKit on our own Cloudflare account for realtime
 
-MarshallDesk needs live delivery of messages, streamed agent replies, typing indicators and state changes to the widget and the dashboard. We use PartyKit's `partyserver` deployed to our own Cloudflare account (Workers + Durable Objects), with `partysocket` in the browser. Postgres stays the only source of truth: only Next.js and Neon Functions publish events to rooms, and rooms store nothing.
+Milo needs live delivery of messages, streamed agent replies, typing indicators and state changes to the widget and the dashboard. We use PartyKit's `partyserver` deployed to our own Cloudflare account (Workers + Durable Objects), with `partysocket` in the browser. Postgres stays the only source of truth: only Next.js and Neon Functions publish events to rooms, and rooms store nothing.
 
 ## Considered options
 

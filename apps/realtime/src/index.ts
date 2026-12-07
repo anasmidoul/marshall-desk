@@ -1,5 +1,5 @@
 /**
- * MarshallDesk realtime Worker: partyserver rooms on Durable Objects.
+ * Milo realtime Worker: partyserver rooms on Durable Objects.
  *
  * Rooms (see packages/shared/src/realtime.ts):
  * - `Workspace` at `/parties/workspace/<wid>`: the owner's inbox.
@@ -59,7 +59,7 @@ import {
   type ParsedRoom,
   type RoomClassName,
   type TypingEvent,
-} from "@marshal-desk/shared";
+} from "@milo/shared";
 
 import {
   authorizeConnect,

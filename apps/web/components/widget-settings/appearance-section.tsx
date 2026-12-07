@@ -1,6 +1,6 @@
 "use client";
 
-import { AVATAR_CONTENT_TYPES, WIDGET_LIMITS } from "@marshal-desk/contract";
+import { AVATAR_CONTENT_TYPES, WIDGET_LIMITS } from "@milo/contract";
 import { useId } from "react";
 
 import { describedBy } from "@/components/auth/field-a11y";

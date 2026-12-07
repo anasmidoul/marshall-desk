@@ -1,4 +1,4 @@
--- Least-privilege application role for MarshallDesk (ADR 0005).
+-- Least-privilege application role for Milo (ADR 0005).
 --
 -- Run as the database owner role (neondb_owner), connected to the intended
 -- branch only (Development first, then Production). Check the host before

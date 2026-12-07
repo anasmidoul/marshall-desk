@@ -1,4 +1,4 @@
-import type { KnowledgeSourceEvent } from "@marshal-desk/shared";
+import type { KnowledgeSourceEvent } from "@milo/shared";
 
 type SourceStatusFields = Pick<
   KnowledgeSourceEvent,

@@ -13,7 +13,7 @@ export function createPrismaClient(connectionString: string): PrismaClient {
  * process. This is not a security boundary: `Symbol.for` keys are global and
  * listable. In production the client lives only in this module's scope.
  */
-const SINGLETON_KEY = Symbol.for("marshal-desk.db.runtime-client");
+const SINGLETON_KEY = Symbol.for("milo.db.runtime-client");
 type GlobalWithClient = typeof globalThis & {
   [SINGLETON_KEY]?: PrismaClient;
 };

@@ -7,11 +7,8 @@ import type {
   ConversationDetail,
   ConversationSummary,
   VisitorDetails,
-} from "@marshal-desk/contract";
-import type {
-  ConversationMessage,
-  ConversationState,
-} from "@marshal-desk/shared";
+} from "@milo/contract";
+import type { ConversationMessage, ConversationState } from "@milo/shared";
 
 import type { StreamingReply } from "@/lib/realtime/streaming-replies";
 

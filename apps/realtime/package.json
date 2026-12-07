@@ -1,5 +1,5 @@
 {
-  "name": "@marshal-desk/realtime",
+  "name": "@milo/realtime",
   "private": true,
   "type": "module",
   "scripts": {
@@ -8,7 +8,7 @@
     "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.test.json"
   },
   "dependencies": {
-    "@marshal-desk/shared": "workspace:*",
+    "@milo/shared": "workspace:*",
     "jose": "^6.2.5",
     "partyserver": "^0.5.10",
     "partysocket": "^1.3.0"

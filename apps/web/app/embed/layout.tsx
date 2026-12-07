@@ -15,7 +15,7 @@ const EMBED_STYLES = `html,body{background:transparent!important;color-scheme:li
 export default function EmbedLayout({ children }: LayoutProps<"/embed">) {
   return (
     <>
-      <style href="marshaldesk-embed" precedence="high">
+      <style href="milo-embed" precedence="high">
         {EMBED_STYLES}
       </style>
       <EmbedLightTheme />

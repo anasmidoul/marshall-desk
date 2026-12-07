@@ -2,7 +2,7 @@
 // with VISITOR_JWT_SECRET, shared with the realtime Worker. Minted only by
 // `widget.session` in exchange for the visitor key, and reissued by
 // `widget.sendMessage` when a conversation starts.
-import { VISITOR_AUDIENCE } from "@marshal-desk/shared";
+import { VISITOR_AUDIENCE } from "@milo/shared";
 import { errors, jwtVerify, SignJWT } from "jose";
 import { z } from "zod";
 

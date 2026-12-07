@@ -16,8 +16,8 @@ import {
   knowledgeFileExtension,
   type KnowledgeFileExtension,
   type KnowledgeSourceData,
-} from "@marshal-desk/contract";
-import type { KnowledgeSource } from "@marshal-desk/db";
+} from "@milo/contract";
+import type { KnowledgeSource } from "@milo/db";
 
 import { base } from "./base";
 import { requireWorkspace } from "./middleware";

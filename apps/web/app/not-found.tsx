@@ -14,7 +14,7 @@ import {
 } from "@/components/ui/empty";
 import { cn } from "@/lib/utils";
 
-export const metadata: Metadata = { title: "Page not found · MarshallDesk" };
+export const metadata: Metadata = { title: "Page not found · Milo" };
 
 /** Any unmatched URL, and `notFound()` outside a segment with its own page. */
 export default function NotFound() {
@@ -30,7 +30,7 @@ export default function NotFound() {
           >
             <BrandGlyph />
           </span>
-          MarshallDesk
+          Milo
         </Link>
       </div>
       <main className="flex flex-1 items-center justify-center">

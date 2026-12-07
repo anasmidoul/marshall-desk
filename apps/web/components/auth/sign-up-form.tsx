@@ -77,7 +77,7 @@ export function SignUpForm() {
       <FieldGroup variant="auth">
         <AuthHeading
           title="Create your account"
-          description="Set up MarshallDesk for your business in a minute."
+          description="Set up Milo for your business in a minute."
         />
         {formError ? <FormAlert tone="error">{formError}</FormAlert> : null}
         <Field data-invalid={!!errors.name || undefined}>

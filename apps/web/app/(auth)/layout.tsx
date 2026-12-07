@@ -32,7 +32,7 @@ export default function AuthLayout({ children }: { children: ReactNode }) {
             >
               <BrandGlyph />
             </span>
-            MarshallDesk
+            Milo
           </Link>
         </div>
         {/* The page never scrolls; a window too short for the form scrolls only this. */}

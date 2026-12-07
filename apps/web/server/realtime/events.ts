@@ -9,7 +9,7 @@ import {
   type ConversationRoomEvent,
   type ConversationState,
   type WorkspaceRoomEvent,
-} from "@marshal-desk/shared";
+} from "@milo/shared";
 
 import type { InitialContext } from "../context";
 

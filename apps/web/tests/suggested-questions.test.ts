@@ -7,7 +7,7 @@
  */
 import { randomUUID } from "node:crypto";
 
-import { createWorkspaceDb } from "@marshal-desk/db";
+import { createWorkspaceDb } from "@milo/db";
 import { createRouterClient, ORPCError } from "@orpc/server";
 import { MockLanguageModelV4 } from "ai/test";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";

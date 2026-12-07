@@ -6,7 +6,7 @@ import {
   type ConversationMessage,
   type ConversationRoomEvent,
   type ConversationState,
-} from "@marshal-desk/shared";
+} from "@milo/shared";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState } from "react";
 

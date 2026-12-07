@@ -6,7 +6,7 @@ import {
   parseRoomName,
   REALTIME_AUDIENCE,
   VISITOR_AUDIENCE,
-} from "@marshal-desk/shared";
+} from "@milo/shared";
 
 import {
   authorizeConnect,

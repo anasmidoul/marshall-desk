@@ -1,12 +1,9 @@
-import type {
-  ConversationDetail,
-  ConversationSummary,
-} from "@marshal-desk/contract";
+import type { ConversationDetail, ConversationSummary } from "@milo/contract";
 import type {
   ConversationActivityEvent,
   ConversationMessage,
   ConversationState,
-} from "@marshal-desk/shared";
+} from "@milo/shared";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
@@ -427,15 +424,9 @@ describe("TypingStore", () => {
 
 describe("badgedTitle", () => {
   it("prefixes and restores the title", () => {
-    expect(badgedTitle("Inbox · MarshallDesk", 3)).toBe(
-      "(3) Inbox · MarshallDesk",
-    );
-    expect(badgedTitle("(3) Inbox · MarshallDesk", 4)).toBe(
-      "(4) Inbox · MarshallDesk",
-    );
-    expect(badgedTitle("(4) Inbox · MarshallDesk", 0)).toBe(
-      "Inbox · MarshallDesk",
-    );
+    expect(badgedTitle("Inbox · Milo", 3)).toBe("(3) Inbox · Milo");
+    expect(badgedTitle("(3) Inbox · Milo", 4)).toBe("(4) Inbox · Milo");
+    expect(badgedTitle("(4) Inbox · Milo", 0)).toBe("Inbox · Milo");
     expect(badgedTitle("Inbox", 120)).toBe("(99+) Inbox");
   });
 });

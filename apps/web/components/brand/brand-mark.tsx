@@ -40,7 +40,7 @@ export function BrandMark({
   variant,
   size,
   href = "/",
-  label = "MarshallDesk home",
+  label = "Milo home",
   className,
 }: BrandMarkProps) {
   return (

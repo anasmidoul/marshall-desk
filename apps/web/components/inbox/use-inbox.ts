@@ -1,9 +1,6 @@
 "use client";
 
-import type {
-  ConversationDetail,
-  ConversationSummary,
-} from "@marshal-desk/contract";
+import type { ConversationDetail, ConversationSummary } from "@milo/contract";
 import {
   skipToken,
   useMutation,

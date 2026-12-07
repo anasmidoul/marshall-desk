@@ -9,7 +9,7 @@ import { orpc } from "@/lib/orpc/client";
 import { requireDashboardUser } from "@/lib/auth/routing";
 import { getQueryClient } from "@/lib/query/get-query-client";
 
-export const metadata: Metadata = { title: "Widget settings · MarshallDesk" };
+export const metadata: Metadata = { title: "Widget settings · Milo" };
 
 export default function WidgetSettingsPage() {
   return (

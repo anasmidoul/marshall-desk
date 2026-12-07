@@ -1,7 +1,7 @@
 // The production models: OpenAI directly with one OPENAI_API_KEY (ADR 0008).
 // Built on first use, so importing this module needs no environment.
 import { createOpenAI, type OpenAIProvider } from "@ai-sdk/openai";
-import { EMBEDDING_MODEL } from "@marshal-desk/shared";
+import { EMBEDDING_MODEL } from "@milo/shared";
 import type { EmbeddingModel, LanguageModel } from "ai";
 
 import type { AgentConfig } from "./config";

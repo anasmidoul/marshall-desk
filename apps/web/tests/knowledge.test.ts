@@ -8,8 +8,8 @@
  */
 import { randomUUID } from "node:crypto";
 
-import { KNOWLEDGE_LIMITS } from "@marshal-desk/contract";
-import { createWorkspaceDb } from "@marshal-desk/db";
+import { KNOWLEDGE_LIMITS } from "@milo/contract";
+import { createWorkspaceDb } from "@milo/db";
 import { createRouterClient, ORPCError } from "@orpc/server";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 

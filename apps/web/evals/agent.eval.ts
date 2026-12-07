@@ -5,7 +5,7 @@
  * indexed with the production parser and chunker, and writes a report to
  * docs/eval/results/. Run by hand only:
  *
- *   pnpm --filter @marshal-desk/web eval:agent
+ *   pnpm --filter @milo/web eval:agent
  *
  * Knobs (env): EVAL_ANSWER_MODELS ("model:effort,..."), EVAL_THRESHOLD,
  * EVAL_LIMIT, EVAL_CASES; the classifier comes from AGENT_CLASSIFIER_MODEL /
@@ -15,11 +15,11 @@ import { createHash, randomUUID } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 
-import type { ChunkMatch } from "@marshal-desk/db";
+import type { ChunkMatch } from "@milo/db";
 // The eval creates and deletes its own fictional workspace, like tests/ do.
 // eslint-disable-next-line no-restricted-imports
-import { createWorkspaceDb, createWorkspaceForOwner } from "@marshal-desk/db";
-import { EMBEDDING_MODEL } from "@marshal-desk/shared";
+import { createWorkspaceDb, createWorkspaceForOwner } from "@milo/db";
+import { EMBEDDING_MODEL } from "@milo/shared";
 import {
   embedMany,
   type LanguageModel,

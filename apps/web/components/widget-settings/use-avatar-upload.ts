@@ -4,7 +4,7 @@ import {
   AVATAR_CONTENT_TYPES,
   WIDGET_LIMITS,
   type WidgetSettingsData,
-} from "@marshal-desk/contract";
+} from "@milo/contract";
 import { ORPCError } from "@orpc/client";
 import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";

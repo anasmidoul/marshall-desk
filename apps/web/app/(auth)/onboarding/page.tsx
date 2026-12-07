@@ -5,7 +5,7 @@ import { AuthFormSkeleton } from "@/components/auth/auth-form-skeleton";
 import { OnboardingGate } from "@/components/auth/onboarding-gate";
 
 export const metadata: Metadata = {
-  title: "Name your workspace · MarshallDesk",
+  title: "Name your workspace · Milo",
 };
 
 export default function OnboardingPage() {

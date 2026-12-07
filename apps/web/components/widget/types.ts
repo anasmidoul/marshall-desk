@@ -1,4 +1,4 @@
-import { WIDGET_COLORS, type WIDGET_POSITIONS } from "@marshal-desk/contract";
+import { WIDGET_COLORS, type WIDGET_POSITIONS } from "@milo/contract";
 
 /** The eight widget color presets (PRD: no custom hex), from the contract. Tokens live in globals.css. */
 export { WIDGET_COLORS };

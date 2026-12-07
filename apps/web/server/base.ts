@@ -1,4 +1,4 @@
-import { contract } from "@marshal-desk/contract";
+import { contract } from "@milo/contract";
 import { implement } from "@orpc/server";
 
 import type { InitialContext } from "./context";

@@ -12,7 +12,7 @@ import {
   visitorMessage,
   WAITING_NOTICE,
   type ConversationState,
-} from "@marshal-desk/shared";
+} from "@milo/shared";
 import { describe, expect, it } from "vitest";
 
 describe("agent on", () => {

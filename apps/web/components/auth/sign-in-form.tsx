@@ -155,7 +155,7 @@ function SignInFields({
     >
       <FieldGroup variant="auth">
         <AuthHeading
-          title="Sign in to MarshallDesk"
+          title="Sign in to Milo"
           description="Enter your email below to sign in to your workspace."
         />
         {banner && !formError && !notice ? (
@@ -224,8 +224,7 @@ function SignInFields({
         <Field>
           <GoogleButton disabled={busy} onError={setFormError} />
           <FieldDescription className="text-center">
-            New to MarshallDesk?{" "}
-            <Link href="/auth/sign-up">Create an account</Link>
+            New to Milo? <Link href="/auth/sign-up">Create an account</Link>
           </FieldDescription>
         </Field>
       </FieldGroup>

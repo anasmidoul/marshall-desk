@@ -1,6 +1,6 @@
 "use client";
 
-import { WIDGET_LIMITS, type WidgetSettingsData } from "@marshal-desk/contract";
+import { WIDGET_LIMITS, type WidgetSettingsData } from "@milo/contract";
 import { ORPCError } from "@orpc/client";
 import { useMutation } from "@tanstack/react-query";
 import { GlobeIcon, PlusIcon, XIcon } from "lucide-react";

@@ -5,7 +5,7 @@ import {
   greetingSchema,
   type UpdateWidgetSettingsInput,
   type WidgetSettingsData,
-} from "@marshal-desk/contract";
+} from "@milo/contract";
 import {
   useQuery,
   useQueryClient,

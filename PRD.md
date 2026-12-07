@@ -1,8 +1,8 @@
-# MarshallDesk — PRD v1
+# Milo — PRD v1
 
 Nov 24, 2026 · Status: Approved
 
-This is the product source of truth for MarshallDesk v1.
+This is the product source of truth for Milo v1.
 
 - Terms in **bold** are defined in [GLOSSARY.md](GLOSSARY.md).
 - The exact technologies, versions and configuration are in [docs/TECH-STACK.md](docs/TECH-STACK.md).
@@ -10,7 +10,7 @@ This is the product source of truth for MarshallDesk v1.
 
 ## TL;DR
 
-MarshallDesk v1 is an Intercom-style support tool: a business embeds one chat widget on its websites, and its visitors get answers from an agent grounded only in that business's own knowledge, with the owner taking over when the agent can't help. v1 is a fully working showcase product: anyone can sign up for free, nothing is billed. It is done when the widget runs on a demo site, the agent answers from uploaded PDFs, Markdown, TXT and text sources, off-topic messages are declined, and the owner can pick up any conversation from the dashboard in real time.
+Milo v1 is an Intercom-style support tool: a business embeds one chat widget on its websites, and its visitors get answers from an agent grounded only in that business's own knowledge, with the owner taking over when the agent can't help. v1 is a fully working showcase product: anyone can sign up for free, nothing is billed. It is done when the widget runs on a demo site, the agent answers from uploaded PDFs, Markdown, TXT and text sources, off-topic messages are declined, and the owner can pick up any conversation from the dashboard in real time.
 
 ## Problem
 
@@ -250,7 +250,7 @@ Safety limits only; no rate limits or quotas.
 ## Security requirements
 
 1. **Never trust a client-supplied `workspace_id`.** The server derives it only from a verified source: the owner's membership (dashboard middleware), the visitor JWT (widget middleware), or the knowledge source row for an object key (Neon Functions).
-2. **Visitor JWTs** have an expiry (15 minutes, refreshed silently), an audience (`marshaldesk-widget`), and conversation-specific permissions (`cid` claim plus scopes). They are minted only in exchange for the visitor key.
+2. **Visitor JWTs** have an expiry (15 minutes, refreshed silently), an audience (`milo-widget`), and conversation-specific permissions (`cid` claim plus scopes). They are minted only in exchange for the visitor key.
 3. **Workspace isolation is enforced on the server.** Every oRPC procedure resolves the workspace from a verified source, and every Prisma query on workspace data filters by it:
    - Procedures receive only a **workspace-scoped Prisma client** from oRPC middleware, which adds the workspace to every read and write on workspace-owned models.
    - The unscoped client is importable only by migrations (and the auto-close cron, when it is added).
@@ -343,11 +343,11 @@ neon.ts             Neon services: auth, buckets, the ingest function and its tr
 
 ### Identity and tokens
 
-- **Owner**: a Neon Auth session. Prisma models reference the owner by Neon Auth user ID (a string); Neon's `neon_auth` schema is not modelled in Prisma. To join realtime rooms, the owner gets a **room ticket** from a `dashboard.*` procedure after the membership check: HS256 with its own secret, `aud: marshaldesk-realtime`, `sub` user ID, `wid`, `role: owner`, `cid` for a conversation room's ticket, `exp` about 60 seconds to connect and `sexp` ending the socket session after 5 minutes ([ADR 0007](docs/adr/0007-realtime-rooms-and-owner-room-tickets.md)).
+- **Owner**: a Neon Auth session. Prisma models reference the owner by Neon Auth user ID (a string); Neon's `neon_auth` schema is not modelled in Prisma. To join realtime rooms, the owner gets a **room ticket** from a `dashboard.*` procedure after the membership check: HS256 with its own secret, `aud: milo-realtime`, `sub` user ID, `wid`, `role: owner`, `cid` for a conversation room's ticket, `exp` about 60 seconds to connect and `sexp` ending the socket session after 5 minutes ([ADR 0007](docs/adr/0007-realtime-rooms-and-owner-room-tickets.md)).
 - **Visitor key**: an opaque random secret kept in the widget's local storage and stored in Postgres only as a hash. It is the visitor's long-term identity.
 - **Visitor JWT**: minted by Next.js in exchange for the visitor key, after an origin check against the allowed domains. The widget's iframe calls the API from our own origin, so the browser's `Origin` header can't say where the widget is embedded; instead the embed page sends `Content-Security-Policy: frame-ancestors` built from the allowed domains (so browsers refuse to frame it elsewhere), and the token exchange checks the host-page origin reported by the loader and the `Referer` origin of the embed page request. Real domains must use https; `localhost` is allowed on any port. HS256, verified by Next.js and PartyKit with a shared secret. Claims:
   - `exp`: 15 minutes, refreshed silently
-  - `aud`: `marshaldesk-widget`
+  - `aud`: `milo-widget`
   - `sub`: visitor ID; `wid`: workspace ID
   - `cid`: conversation ID, empty before the first message, set by reissue once the conversation exists
   - `scope`: `conversation:read`, `conversation:write`
@@ -392,7 +392,7 @@ The embedding column is `Unsupported("vector(1536)")` in Prisma. Chunk inserts a
 ### Retrieval
 
 - Vector-only search (no keyword or hybrid search): top 5 chunks by cosine similarity, scoped to the workspace, filtered by a minimum similarity threshold of 0.2 (set by the evaluation), overridable with `AGENT_SIMILARITY_THRESHOLD`.
-- **Threshold calibration** (manual, repeatable): the evaluation set in `docs/eval/` holds a sample knowledge base and its cases (answerable, about the business but not covered, off-topic, small talk, manipulation attempts). `apps/web/evals/agent.eval.ts` (`pnpm --filter @marshal-desk/web eval:agent`) runs them with real OpenAI calls and reports each retrieval's top similarity scores. Answerable and uncovered scores overlap (uncovered questions about the business score as high as answerable ones), so the threshold only drops clearly unrelated chunks and the answer model's handoff tool decides what isn't covered; the value is committed with the cases. It is run by hand, not in CI, and again whenever a model or the threshold changes.
+- **Threshold calibration** (manual, repeatable): the evaluation set in `docs/eval/` holds a sample knowledge base and its cases (answerable, about the business but not covered, off-topic, small talk, manipulation attempts). `apps/web/evals/agent.eval.ts` (`pnpm --filter @milo/web eval:agent`) runs them with real OpenAI calls and reports each retrieval's top similarity scores. Answerable and uncovered scores overlap (uncovered questions about the business score as high as answerable ones), so the threshold only drops clearly unrelated chunks and the answer model's handoff tool decides what isn't covered; the value is committed with the cases. It is run by hand, not in CI, and again whenever a model or the threshold changes.
 - Parsing uses `unpdf` for PDFs. Chunks of at most 1,200 characters with up to 200 characters of overlap.
 
 ### Environments and operations

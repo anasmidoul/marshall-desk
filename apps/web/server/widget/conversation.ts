@@ -5,7 +5,7 @@
 // The write functions return the messages they created so a "publish after
 // commit" step (realtime, milestone 2 PR 3) can run once the transaction is
 // done.
-import type { WorkspaceDb, WorkspaceTx } from "@marshal-desk/db";
+import type { WorkspaceDb, WorkspaceTx } from "@milo/db";
 import {
   canRequestHuman,
   type ConversationMessage,
@@ -15,7 +15,7 @@ import {
   transition,
   visitorMessage,
   WAITING_NOTICE,
-} from "@marshal-desk/shared";
+} from "@milo/shared";
 
 import { MESSAGE_SELECT, toMessage } from "../messages";
 

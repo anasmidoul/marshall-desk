@@ -8,7 +8,7 @@ Every model call, the classifier, the answer model and embeddings, goes straight
 
 ## Models
 
-Confirmed by the evaluation in `docs/eval/` (cases plus `apps/web/evals/agent.eval.ts`, run with `pnpm --filter @marshal-desk/web eval:agent`):
+Confirmed by the evaluation in `docs/eval/` (cases plus `apps/web/evals/agent.eval.ts`, run with `pnpm --filter @milo/web eval:agent`):
 
 | Role | Model | Settings |
 | --- | --- | --- |

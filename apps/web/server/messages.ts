@@ -1,5 +1,5 @@
-import type { Message } from "@marshal-desk/db";
-import type { ConversationMessage } from "@marshal-desk/shared";
+import type { Message } from "@milo/db";
+import type { ConversationMessage } from "@milo/shared";
 
 /** The columns `toMessage` needs; select these when reading messages. */
 export const MESSAGE_SELECT = {

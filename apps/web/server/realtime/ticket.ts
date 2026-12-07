@@ -5,7 +5,7 @@
 // role "owner", `sexp` (session expiry, at most exp + 10 min), and `cid`: a
 // ticket without it opens only the workspace room, a ticket with it only
 // that conversation's room.
-import { REALTIME_AUDIENCE } from "@marshal-desk/shared";
+import { REALTIME_AUDIENCE } from "@milo/shared";
 import { SignJWT } from "jose";
 import { z } from "zod";
 

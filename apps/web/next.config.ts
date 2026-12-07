@@ -3,11 +3,7 @@ import type { NextConfig } from "next";
 const nextConfig: NextConfig = {
   cacheComponents: true,
   partialPrefetching: true,
-  transpilePackages: [
-    "@marshal-desk/contract",
-    "@marshal-desk/db",
-    "@marshal-desk/shared",
-  ],
+  transpilePackages: ["@milo/contract", "@milo/db", "@milo/shared"],
   async headers() {
     return [
       {

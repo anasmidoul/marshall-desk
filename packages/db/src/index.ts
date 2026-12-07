@@ -1,8 +1,8 @@
-// Public entry point of @marshal-desk/db. It deliberately exposes no unscoped
+// Public entry point of @milo/db. It deliberately exposes no unscoped
 // PrismaClient: procedures get `createWorkspaceDb(workspaceId)` from oRPC
 // middleware, and the two functions in owner.ts cover the moments before a
 // workspace is known. Migrations, scripts and the auto-close cron use
-// `@marshal-desk/db/unscoped`, which apps/web may not import.
+// `@milo/db/unscoped`, which apps/web may not import.
 export {
   createWorkspaceDb,
   WorkspaceScopeError,

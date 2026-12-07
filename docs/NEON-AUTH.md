@@ -1,14 +1,14 @@
 # Neon Auth settings
 
-The Neon Auth settings MarshallDesk needs on each branch. `neon.ts` can only declare `auth: true`; every setting below lives in Neon itself, so a `neon deploy` neither applies nor checks them. Verify them against this file whenever auth behaves unexpectedly, before a deploy, and after any change in the Console.
+The Neon Auth settings Milo needs on each branch. `neon.ts` can only declare `auth: true`; every setting below lives in Neon itself, so a `neon deploy` neither applies nor checks them. Verify them against this file whenever auth behaves unexpectedly, before a deploy, and after any change in the Console.
 
 Product behaviour these settings implement: [PRD.md](../PRD.md) "Sign-up and account". Package versions: [TECH-STACK.md](TECH-STACK.md).
 
-Project: **MarchalDesk** (the Neon project name keeps that spelling), id `square-firefly-79169780`.
+Project: **Milo**, id `square-firefly-79169780`.
 
 ## Required settings
 
-| Setting | Development `br-purple-sea-bg4ld27h` (applied, verified 2026-12-01) | Production `br-super-tooth-bg5sto1n` (target, **not applied**) |
+| Setting | Development `br-purple-sea-bg4ld27h` (applied, verified 2026-12-01) | Production `br-super-tooth-bg5sto1n` (applied, verified 2026-12-07) |
 | --- | --- | --- |
 | Email + password: `enabled` | `true` | `true` |
 | `allow_sign_up` | `true` | `true` |
@@ -21,10 +21,10 @@ Project: **MarchalDesk** (the Neon project name keeps that spelling), id `square
 | Magic link plugin | enabled, `expires_in` 15 min, `disable_sign_up` `true` | same |
 | Organization plugin | disabled | disabled |
 | Phone number plugin | disabled | disabled |
-| OAuth: Google | shared Neon dev credentials | **own Google OAuth client**, redirect URI `{NEON_AUTH_BASE_URL}/callback/google` |
+| OAuth: Google | shared Neon dev credentials | shared Neon credentials for now (decided 2026-12-07); own Google OAuth client when the custom domain arrives, redirect URI `{NEON_AUTH_BASE_URL}/callback/google` |
 | Email provider | shared (`auth@mail.myneon.app`, sender name "Neon Auth") | shared |
-| Application name | `MarshallDesk` | `MarshallDesk` |
-| Trusted domains (`trusted_origins`) | `[]` | production dashboard domain(s) |
+| Application name | `Milo` | `Milo` |
+| Trusted domains (`trusted_origins`) | `[]` | `https://milo-support.vercel.app` |
 | `allow_localhost` | `true` | `false` |
 | Webhook | off | off |
 | `logs_export` | enabled | enabled |
@@ -67,7 +67,7 @@ Pass the branch ID explicitly every time. Production changes are made by the pro
 - [ ] Own Google OAuth client created: Authorized JavaScript origins hold the production app origin; redirect URI `{NEON_AUTH_BASE_URL}/callback/google` uses the production branch's Auth URL; client ID and secret set on the Google provider.
 - [ ] Trusted domains contain the production dashboard domain(s) and nothing else.
 - [ ] `allow_localhost` is `false`.
-- [ ] Application name is `MarshallDesk`.
+- [ ] Application name is `Milo`.
 - [ ] Email + password, verification (`otp`, required on sign-up, not on sign-in) match the table.
 - [ ] Magic link enabled, 15 minutes, `disable_sign_up` `true`.
 - [ ] Organization and phone number plugins disabled; webhook off; logs export enabled.

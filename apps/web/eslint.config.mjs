@@ -6,7 +6,7 @@ import prettier from "eslint-config-prettier/flat";
 const UNSCOPED_MESSAGE =
   "Unscoped Prisma is for migrations, scripts and the auto-close cron. Use the workspace-scoped client from oRPC middleware.";
 const INTERNAL_MESSAGE =
-  "Import from @marshal-desk/db; the generated client and the Prisma adapter are internal to packages/db.";
+  "Import from @milo/db; the generated client and the Prisma adapter are internal to packages/db.";
 const INGEST_ONLY_MESSAGE =
   "findKnowledgeSourceByObjectKey belongs to the ingestion function (functions/ingest); the app gets the workspace from membership or the visitor JWT.";
 const SERVER_ONLY_MESSAGE =
@@ -16,17 +16,17 @@ const SERVER_ONLY_MESSAGE =
 function dbImports(serverOnly) {
   return {
     paths: [
-      { name: "@marshal-desk/db/unscoped", message: UNSCOPED_MESSAGE },
+      { name: "@milo/db/unscoped", message: UNSCOPED_MESSAGE },
       // Nowhere in the app, server/ and tests/ included.
       {
-        name: "@marshal-desk/db",
+        name: "@milo/db",
         importNames: ["findKnowledgeSourceByObjectKey"],
         message: INGEST_ONLY_MESSAGE,
       },
       ...(serverOnly
         ? [
             {
-              name: "@marshal-desk/db",
+              name: "@milo/db",
               importNames: [
                 "createWorkspaceDb",
                 "findMembershipByUserId",
@@ -42,7 +42,7 @@ function dbImports(serverOnly) {
       {
         group: ["@prisma/client", "@prisma/client/*"],
         message:
-          "Import from @marshal-desk/db; procedures get the workspace-scoped client from middleware.",
+          "Import from @milo/db; procedures get the workspace-scoped client from middleware.",
       },
       {
         group: ["@prisma/adapter-neon", "@prisma/adapter-neon/*"],
@@ -54,11 +54,11 @@ function dbImports(serverOnly) {
       },
       {
         group: ["**/packages/db", "**/packages/db/**"],
-        message: "Import from @marshal-desk/db, not by path.",
+        message: "Import from @milo/db, not by path.",
       },
       {
-        group: ["@marshal-desk/db/*", "!@marshal-desk/db/unscoped"],
-        message: "Only the @marshal-desk/db entry point is public.",
+        group: ["@milo/db/*", "!@milo/db/unscoped"],
+        message: "Only the @milo/db entry point is public.",
       },
     ],
   };
@@ -68,7 +68,7 @@ function dbImports(serverOnly) {
 const dynamicDbImports = [
   {
     selector:
-      "ImportExpression[source.value=/^@marshal-desk\\/db\\/unscoped$|packages\\/db|generated\\/prisma|^@prisma\\/(client|adapter-neon)/]",
+      "ImportExpression[source.value=/^@milo\\/db\\/unscoped$|packages\\/db|generated\\/prisma|^@prisma\\/(client|adapter-neon)/]",
     message: UNSCOPED_MESSAGE,
   },
   {
@@ -84,7 +84,7 @@ const eslintConfig = defineConfig([
   prettier,
   {
     // Workspace isolation (ADR 0005): the app reaches the database only
-    // through the workspace-scoped client and helpers of @marshal-desk/db.
+    // through the workspace-scoped client and helpers of @milo/db.
     rules: {
       "no-restricted-imports": ["error", dbImports(false)],
       "no-restricted-syntax": ["error", ...dynamicDbImports],
@@ -100,7 +100,7 @@ const eslintConfig = defineConfig([
         "error",
         ...dynamicDbImports,
         {
-          selector: "ImportExpression[source.value='@marshal-desk/db']",
+          selector: "ImportExpression[source.value='@milo/db']",
           message: SERVER_ONLY_MESSAGE,
         },
       ],

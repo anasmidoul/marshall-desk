@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 
-import { disabledPublisher } from "@marshal-desk/shared";
+import { disabledPublisher } from "@milo/shared";
 import { describe, expect, it, vi } from "vitest";
 
 import {

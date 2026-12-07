@@ -86,7 +86,7 @@ export class VisitorSession {
   private readonly storageKey: string;
 
   constructor(private readonly options: VisitorSessionOptions) {
-    this.storageKey = `marshaldesk:visitor:${options.widgetKey}`;
+    this.storageKey = `milo:visitor:${options.widgetKey}`;
   }
 
   subscribe = (listener: () => void) => {
