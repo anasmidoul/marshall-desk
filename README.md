@@ -9,6 +9,8 @@ Open-source customer support chat. A business embeds one script tag on its websi
 
 Product behaviour and scope: [PRD.md](PRD.md). Vocabulary: [GLOSSARY.md](GLOSSARY.md).
 
+<img width="1440" height="680" alt="Captura de pantalla 2026-12-07 a las 13 34 56" src="https://github.com/user-attachments/assets/d61e7ef7-89e6-4d15-bc57-cfdb279619e1" />
+
 ## Embedding the widget
 
 After signing up, each workspace gets a widget key. Paste the snippet from **Widget settings → Install** into your site:
