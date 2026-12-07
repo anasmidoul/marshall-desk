@@ -20,7 +20,7 @@ import {
   type ConversationRoomEvent,
   type ParsedRoom,
   type WorkspaceRoomEvent,
-} from "@marshal-desk/shared";
+} from "@milo/shared";
 
 /** The Worker's non-binding configuration (vars and secrets). */
 export interface RealtimeConfig {
@@ -65,7 +65,7 @@ export const IDENTITY_HEADERS = {
   exp: "x-md-exp",
 } as const;
 
-// Claims are checked by hand: zod is a dependency of @marshal-desk/shared,
+// Claims are checked by hand: zod is a dependency of @milo/shared,
 // not of this package.
 const isNonEmptyString = (value: unknown): value is string =>
   typeof value === "string" && value.length > 0;

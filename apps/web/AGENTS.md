@@ -26,7 +26,7 @@ Project-wide rules are in the root [AGENTS.md](../../AGENTS.md). This file cover
 ## Data flow
 
 - Prisma is touched only inside oRPC procedures, through the workspace-scoped client the middleware provides. Pages and components reach data through procedures.
-- Before a workspace is known, `server/` uses the pre-workspace helpers of `@marshal-desk/db`: `findMembershipByUserId` (dashboard middleware), `createWorkspaceForOwner` (onboarding) and `findPublicWidgetByKey` (the public widget config, the visitor-session exchange and the embed's CSP). ESLint keeps them and `createWorkspaceDb` inside `server/` and `tests/`. `findKnowledgeSourceByObjectKey` belongs to the ingestion function (`functions/ingest`) and is forbidden everywhere in `apps/web`.
+- Before a workspace is known, `server/` uses the pre-workspace helpers of `@milo/db`: `findMembershipByUserId` (dashboard middleware), `createWorkspaceForOwner` (onboarding) and `findPublicWidgetByKey` (the public widget config, the visitor-session exchange and the embed's CSP). ESLint keeps them and `createWorkspaceDb` inside `server/` and `tests/`. `findKnowledgeSourceByObjectKey` belongs to the ingestion function (`functions/ingest`) and is forbidden everywhere in `apps/web`.
 - `widget.*` procedures take the workspace and conversation only from the verified visitor JWT (`Authorization: Bearer`), never from input; the owner's session cookie is ignored there.
 - Server Components prefetch through oRPC's server-side client and pass data down with TanStack Query's `HydrationBoundary`.
 - Client components read with `useQuery` / `useSuspenseQuery` and write with `useMutation`, using `@orpc/tanstack-query` utilities.
@@ -47,5 +47,5 @@ The design system (tokens, type, motion, component variants) is in [docs/DESIGN.
 ## Checks
 
 - `pnpm typecheck` here runs `next typegen` before `tsc`, so route types such as `LayoutProps` exist.
-- `pnpm --filter @marshal-desk/web test` runs the isolation tests against the Development database: it needs `DATABASE_URL` in `.env.local`.
+- `pnpm --filter @milo/web test` runs the isolation tests against the Development database: it needs `DATABASE_URL` in `.env.local`.
 - `next build` needs the `NEON_AUTH_*` variables set.

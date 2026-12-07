@@ -23,10 +23,10 @@ export function AppSidebar({
             variant="product"
             size="md"
             href="/dashboard"
-            label="MarshallDesk dashboard"
+            label="Milo dashboard"
           />
           <span className="truncate text-base font-semibold group-data-[collapsible=icon]:hidden">
-            MarshallDesk
+            Milo
           </span>
         </div>
       </SidebarHeader>

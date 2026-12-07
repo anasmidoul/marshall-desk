@@ -2,10 +2,7 @@
 // and a recording publisher.
 import { createHash } from "node:crypto";
 
-import {
-  EMBEDDING_DIMENSIONS,
-  type RealtimePublisher,
-} from "@marshal-desk/shared";
+import { EMBEDDING_DIMENSIONS, type RealtimePublisher } from "@milo/shared";
 
 import type { IngestDeps } from "../src/ingest";
 

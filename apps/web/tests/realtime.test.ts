@@ -13,13 +13,13 @@
  */
 import { randomUUID } from "node:crypto";
 
-import { createWorkspaceDb } from "@marshal-desk/db";
+import { createWorkspaceDb } from "@milo/db";
 import {
   REALTIME_AUDIENCE,
   WAITING_NOTICE,
   type ConversationRoomEvent,
   type WorkspaceRoomEvent,
-} from "@marshal-desk/shared";
+} from "@milo/shared";
 import { createRouterClient, ORPCError } from "@orpc/server";
 import { jwtVerify } from "jose";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";

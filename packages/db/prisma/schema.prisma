@@ -1,4 +1,4 @@
-// Prisma 7 schema for MarshallDesk (see PRD.md for the milestone each model belongs to).
+// Prisma 7 schema for Milo (see PRD.md for the milestone each model belongs to).
 // Vector columns use Unsupported("vector(1536)"); the vector extension and HNSW
 // index are created in custom SQL migrations (see docs/TECH-STACK.md).
 //

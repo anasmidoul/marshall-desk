@@ -22,10 +22,10 @@ export const KNOWLEDGE_SOURCE_STATUSES = [
 ] as const;
 
 /** `aud` of the owner's room ticket, minted by Next.js for realtime only. */
-export const REALTIME_AUDIENCE = "marshaldesk-realtime";
+export const REALTIME_AUDIENCE = "milo-realtime";
 
 /** `aud` of the visitor JWT. */
-export const VISITOR_AUDIENCE = "marshaldesk-widget";
+export const VISITOR_AUDIENCE = "milo-widget";
 
 /** Joins workspace ID and conversation ID in a conversation room name. */
 export const ROOM_SEPARATOR = ".";

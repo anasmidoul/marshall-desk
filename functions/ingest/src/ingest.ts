@@ -7,12 +7,12 @@ import {
   KNOWLEDGE_OBJECT_KEY,
   type IngestSource,
   type WorkspaceDb,
-} from "@marshal-desk/db";
+} from "@milo/db";
 import {
   EMBEDDING_DIMENSIONS,
   workspaceRoom,
   type RealtimePublisher,
-} from "@marshal-desk/shared";
+} from "@milo/shared";
 
 import { chunkText } from "./chunk";
 import { parseSource, REASONS, type SourceExtension } from "./parse";

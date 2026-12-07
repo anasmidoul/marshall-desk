@@ -1,14 +1,14 @@
 // The app's realtime publisher (ADR 0007). The HTTP publisher itself lives in
-// @marshal-desk/shared so the ingestion function sends events the same way.
+// @milo/shared so the ingestion function sends events the same way.
 import {
   createHttpPublisher,
   disabledPublisher,
   type RealtimePublisher,
-} from "@marshal-desk/shared";
+} from "@milo/shared";
 import { z } from "zod";
 
 export { createHttpPublisher, disabledPublisher };
-export type { HttpPublisherOptions } from "@marshal-desk/shared";
+export type { HttpPublisherOptions } from "@milo/shared";
 
 const envSchema = z.object({
   REALTIME_PUBLISH_URL: z.url({ protocol: /^https?$/ }),

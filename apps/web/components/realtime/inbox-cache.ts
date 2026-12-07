@@ -5,15 +5,12 @@
  * Postgres stays the source of truth: anything these can't patch safely
  * asks for a refetch instead.
  */
-import type {
-  ConversationDetail,
-  ConversationSummary,
-} from "@marshal-desk/contract";
+import type { ConversationDetail, ConversationSummary } from "@milo/contract";
 import type {
   ConversationActivityEvent,
   ConversationMessage,
   ConversationState,
-} from "@marshal-desk/shared";
+} from "@milo/shared";
 
 /** Inserts a message in createdAt order, once (dedupe by id). */
 export function insertMessage(

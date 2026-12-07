@@ -17,11 +17,11 @@ import {
   createWorkspaceDb,
   findMembershipByUserId,
   WorkspaceScopeError,
-} from "@marshal-desk/db";
+} from "@milo/db";
 // Test-only, for the orphan check: finding workspaces nobody belongs to means
 // looking across workspaces, which the scoped client exists to prevent.
 // eslint-disable-next-line no-restricted-imports
-import { createPrismaClient } from "@marshal-desk/db/unscoped";
+import { createPrismaClient } from "@milo/db/unscoped";
 import { createRouterClient, ORPCError } from "@orpc/server";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 

@@ -1,7 +1,7 @@
 // The agent's chat model settings, in one place (ADR 0008). Each has an env
 // override and is read on use, not at module load, so `next build` works
 // without any of them. The embedding model and its width are shared with the
-// ingestion function and live in @marshal-desk/shared (EMBEDDING_MODEL,
+// ingestion function and live in @milo/shared (EMBEDDING_MODEL,
 // EMBEDDING_DIMENSIONS).
 
 /** Reasoning efforts the OpenAI Responses API accepts. */

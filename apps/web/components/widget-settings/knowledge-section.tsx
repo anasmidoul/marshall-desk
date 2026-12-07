@@ -1,6 +1,6 @@
 "use client";
 
-import type { KnowledgeSourceData } from "@marshal-desk/contract";
+import type { KnowledgeSourceData } from "@milo/contract";
 import {
   CircleCheckIcon,
   CircleXIcon,

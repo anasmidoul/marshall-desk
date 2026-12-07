@@ -1,5 +1,5 @@
 {
-  "name": "@marshal-desk/contract",
+  "name": "@milo/contract",
   "private": true,
   "type": "module",
   "exports": {
@@ -9,7 +9,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@marshal-desk/shared": "workspace:*",
+    "@milo/shared": "workspace:*",
     "@orpc/contract": "2.0.0-beta.53",
     "@orpc/openapi": "2.0.0-beta.53",
     "zod": "^4.6.7"

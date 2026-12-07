@@ -1,6 +1,6 @@
 /**
  * The tab badge: an unread count in front of the page title, "(3) Inbox ·
- * MarshallDesk". Next.js rewrites `document.title` on navigation, so a
+ * Milo". Next.js rewrites `document.title` on navigation, so a
  * MutationObserver re-applies the prefix to whatever the title becomes.
  * A count of 0 restores the plain title.
  */

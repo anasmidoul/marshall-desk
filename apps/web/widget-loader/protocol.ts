@@ -8,7 +8,7 @@
 // - the iframe accepts only `event.source === window.parent` with the host
 //   origin from its URL hash, and posts with that origin as `targetOrigin`.
 
-export const MESSAGE_NAMESPACE = "marshaldesk";
+export const MESSAGE_NAMESPACE = "milo";
 
 export type WidgetPosition = "bottom-left" | "bottom-right";
 

@@ -8,9 +8,9 @@ import {
   AVATAR_CONTENT_TYPES,
   WIDGET_LIMITS,
   type WidgetSettingsData,
-} from "@marshal-desk/contract";
-import { WidgetPosition, type WorkspaceDb } from "@marshal-desk/db";
-import { isAgentOn } from "@marshal-desk/shared";
+} from "@milo/contract";
+import { WidgetPosition, type WorkspaceDb } from "@milo/db";
+import { isAgentOn } from "@milo/shared";
 import { ORPCError } from "@orpc/server";
 
 import { base } from "./base";

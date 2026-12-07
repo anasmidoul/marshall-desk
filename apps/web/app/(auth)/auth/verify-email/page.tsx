@@ -5,7 +5,7 @@ import { AuthFormSkeleton } from "@/components/auth/auth-form-skeleton";
 import { VerifyEmailForm } from "@/components/auth/verify-email-form";
 import { SignedInGate } from "@/components/auth/signed-in-gate";
 
-export const metadata: Metadata = { title: "Verify your email · MarshallDesk" };
+export const metadata: Metadata = { title: "Verify your email · Milo" };
 
 export default function VerifyEmailPage() {
   return (

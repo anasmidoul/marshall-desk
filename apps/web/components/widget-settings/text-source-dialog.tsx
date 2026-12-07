@@ -1,6 +1,6 @@
 "use client";
 
-import { KNOWLEDGE_LIMITS } from "@marshal-desk/contract";
+import { KNOWLEDGE_LIMITS } from "@milo/contract";
 import { useId, useState, type FormEvent } from "react";
 
 import { describedBy } from "@/components/auth/field-a11y";

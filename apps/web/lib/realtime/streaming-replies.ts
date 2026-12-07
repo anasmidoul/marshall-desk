@@ -1,6 +1,6 @@
 "use client";
 
-import type { MessageStreamEvent } from "@marshal-desk/shared";
+import type { MessageStreamEvent } from "@milo/shared";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 // The agent's replies being written, from `message.stream` events. Shared by

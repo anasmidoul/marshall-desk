@@ -74,7 +74,7 @@ One JSON line per invocation: `fn`, `invocationId`, `attempt`, `outcome` (`ready
 ## Tests
 
 ```bash
-pnpm --filter @marshal-desk/ingest test
+pnpm --filter @milo/ingest test
 ```
 
 Vitest against the Development database (`DATABASE_URL` from `apps/web/.env.local`, else `packages/db/.env`), with in-memory storage, deterministic fake embeddings and a recording publisher. No OpenAI calls.

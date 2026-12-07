@@ -5,7 +5,7 @@ import { AuthFormSkeleton } from "@/components/auth/auth-form-skeleton";
 import { SignInForm } from "@/components/auth/sign-in-form";
 import { SignedInGate } from "@/components/auth/signed-in-gate";
 
-export const metadata: Metadata = { title: "Sign in · MarshallDesk" };
+export const metadata: Metadata = { title: "Sign in · Milo" };
 
 export default function SignInPage() {
   return (

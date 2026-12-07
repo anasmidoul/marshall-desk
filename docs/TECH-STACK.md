@@ -1,6 +1,6 @@
-# MarshallDesk tech stack
+# Milo tech stack
 
-The single reference for which technologies MarshallDesk uses, at which versions, and how they are configured. Product scope and architecture decisions live in [PRD.md](../PRD.md); the reasons behind major choices live in [adr/](adr/).
+The single reference for which technologies Milo uses, at which versions, and how they are configured. Product scope and architecture decisions live in [PRD.md](../PRD.md); the reasons behind major choices live in [adr/](adr/).
 
 Versions were checked against the npm registry on 2026-11-24. "Pinned" means install that exact version or tag explicitly, because the default `latest` tag would install something else.
 
@@ -106,7 +106,7 @@ All model calls go to OpenAI directly ([ADR 0008](adr/0008-all-model-calls-go-to
 | Concern | Choice | Notes |
 | --- | --- | --- |
 | Server | `partyserver` on Cloudflare Workers + Durable Objects | Deployed with `wrangler`; config in `apps/realtime/wrangler.jsonc` (`nodejs_compat`, Durable Object bindings and migrations written by hand). Free plan: SQLite-backed Durable Objects (`new_sqlite_classes`) |
-| Dev Worker | `marshalldesk-realtime-dev` at `https://marshalldesk-realtime-dev.marshal-desk-realtime.workers.dev` | `wrangler deploy --env dev`. Used by the Development branch's ingestion function and by local end-to-end checks; the production Worker is deployed at launch. See [apps/realtime/README.md](../apps/realtime/README.md) |
+| Dev Worker | `milo-realtime-dev` at `https://milo-realtime-dev.marshal-desk-realtime.workers.dev` | `wrangler deploy --env dev`. Used by the Development branch's ingestion function and by local end-to-end checks; the production Worker is deployed at launch. See [apps/realtime/README.md](../apps/realtime/README.md) |
 | Client | `partysocket` 1.3.x (`usePartySocket` in `apps/web/lib/realtime/use-room.ts`) | The `query` function fetches a fresh room ticket or visitor JWT on every (re)connect and must reject with a real `Error` (issue #434) |
 | Docs | https://github.com/cloudflare/partykit | docs.partykit.io covers the shut-down hosted platform; its `partykit/server` API no longer applies |
 

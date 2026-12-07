@@ -1,4 +1,4 @@
-import { findPublicWidgetByKey, type PublicWidget } from "@marshal-desk/db";
+import { findPublicWidgetByKey, type PublicWidget } from "@milo/db";
 
 import { frameAncestors } from "./embed-policy";
 

@@ -4,7 +4,7 @@ import {
   suggestedQuestionSchema,
   WIDGET_LIMITS,
   type SuggestedQuestionsData,
-} from "@marshal-desk/contract";
+} from "@milo/contract";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   CircleHelpIcon,

@@ -1,6 +1,6 @@
 "use client";
 
-import type { ConversationMessage } from "@marshal-desk/shared";
+import type { ConversationMessage } from "@milo/shared";
 import { useMemo, type ReactNode } from "react";
 import { Streamdown } from "streamdown";
 

@@ -7,7 +7,7 @@ import {
   KNOWLEDGE_SOURCE_STATUSES,
   MESSAGE_MAX_LENGTH,
   messageSchema,
-} from "@marshal-desk/shared";
+} from "@milo/shared";
 import { oc } from "@orpc/contract";
 import { z } from "zod";
 

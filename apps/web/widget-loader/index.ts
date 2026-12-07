@@ -18,7 +18,7 @@ import {
 } from "./protocol";
 
 /** Marks the iframe so a second copy of the script does nothing. */
-const IFRAME_ATTRIBUTE = "data-marshaldesk-widget";
+const IFRAME_ATTRIBUTE = "data-milo-widget";
 
 /** The launcher (56 px) plus 20 px around it. */
 const CLOSED_SIZE = 96;

@@ -1,6 +1,6 @@
 "use client";
 
-import { MESSAGE_MAX_LENGTH } from "@marshal-desk/shared";
+import { MESSAGE_MAX_LENGTH } from "@milo/shared";
 import { ArrowUpIcon, InfoIcon, LockIcon } from "lucide-react";
 import { useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 

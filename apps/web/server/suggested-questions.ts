@@ -13,8 +13,8 @@ import {
   suggestedQuestionSchema,
   WIDGET_LIMITS,
   type SuggestedQuestionsData,
-} from "@marshal-desk/contract";
-import type { WorkspaceDb } from "@marshal-desk/db";
+} from "@milo/contract";
+import type { WorkspaceDb } from "@milo/db";
 import { generateText, type LanguageModel, Output } from "ai";
 import { z } from "zod";
 

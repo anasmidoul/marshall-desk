@@ -5,12 +5,12 @@
  */
 import { randomUUID } from "node:crypto";
 
-import { createWorkspaceDb } from "@marshal-desk/db";
+import { createWorkspaceDb } from "@milo/db";
 import type {
   ConversationRoomEvent,
   MessageStreamEvent,
   WorkspaceRoomEvent,
-} from "@marshal-desk/shared";
+} from "@milo/shared";
 import { createRouterClient } from "@orpc/server";
 import { simulateReadableStream } from "ai";
 import { MockEmbeddingModelV4, MockLanguageModelV4 } from "ai/test";

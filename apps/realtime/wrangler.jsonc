@@ -1,6 +1,6 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "marshal-desk-realtime",
+  "name": "milo-realtime",
   "main": "src/index.ts",
   // Newest date the pinned wrangler/workerd (1.20261119) accepts.
   "compatibility_date": "2026-11-19",
@@ -18,13 +18,13 @@
     { "tag": "v1", "new_sqlite_classes": ["Conversation", "Workspace"] },
   ],
   "env": {
-    // The development Worker ("MarshallDesk Realtime Dev"), deployed with
-    // `wrangler deploy --env dev` to marshalldesk-realtime-dev.<subdomain>.workers.dev.
+    // The development Worker ("Milo Realtime Dev"), deployed with
+    // `wrangler deploy --env dev` to milo-realtime-dev.<subdomain>.workers.dev.
     // Production deploys the top-level config at launch. `migrations` is
     // inherited; `durable_objects` is not, so the bindings are repeated here.
     // Secrets are per Worker: set them with `wrangler secret put <NAME> --env dev`.
     "dev": {
-      "name": "marshalldesk-realtime-dev",
+      "name": "milo-realtime-dev",
       "workers_dev": true,
       "durable_objects": {
         "bindings": [

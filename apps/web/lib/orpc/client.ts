@@ -1,4 +1,4 @@
-import type { Contract } from "@marshal-desk/contract";
+import type { Contract } from "@milo/contract";
 import { createORPCClient } from "@orpc/client";
 import { RPCLink } from "@orpc/client/fetch";
 import type { ContractRouterClient } from "@orpc/contract";

@@ -10,8 +10,8 @@
  */
 import { randomUUID } from "node:crypto";
 
-import { WIDGET_LIMITS } from "@marshal-desk/contract";
-import { createWorkspaceDb } from "@marshal-desk/db";
+import { WIDGET_LIMITS } from "@milo/contract";
+import { createWorkspaceDb } from "@milo/db";
 import { createRouterClient, ORPCError } from "@orpc/server";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 

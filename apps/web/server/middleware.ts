@@ -2,7 +2,7 @@ import {
   createWorkspaceDb,
   findMembershipByUserId,
   type WorkspaceDb,
-} from "@marshal-desk/db";
+} from "@milo/db";
 import { ORPCError } from "@orpc/server";
 
 import { base } from "./base";

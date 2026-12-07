@@ -1,12 +1,12 @@
 "use client";
 
-import type { ConversationSummary } from "@marshal-desk/contract";
+import type { ConversationSummary } from "@milo/contract";
 import {
   workspaceRoomEventSchema,
   type ConversationActivityEvent,
   type KnowledgeSourceEvent,
   type WorkspaceRoomEvent,
-} from "@marshal-desk/shared";
+} from "@milo/shared";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { usePathname, useRouter } from "next/navigation";
 import {

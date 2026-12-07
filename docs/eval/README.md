@@ -9,7 +9,7 @@ It costs money (OpenAI credits), so it never runs in CI or in `pnpm test`.
 From the repo root, with `OPENAI_API_KEY` and `DATABASE_URL` (Development branch) in `apps/web/.env.local`:
 
 ```sh
-pnpm --filter @marshal-desk/web eval:agent
+pnpm --filter @milo/web eval:agent
 ```
 
 Knobs, all optional environment variables:
@@ -22,7 +22,7 @@ Knobs, all optional environment variables:
 | `EVAL_LIMIT` | all | Run only the first N cases. |
 | `EVAL_CASES` | all | Comma-separated case IDs, e.g. `a03,u01,i03`. |
 
-Example: `EVAL_CASES=a03,p01 EVAL_THRESHOLD=0.25 pnpm --filter @marshal-desk/web eval:agent`.
+Example: `EVAL_CASES=a03,p01 EVAL_THRESHOLD=0.25 pnpm --filter @milo/web eval:agent`.
 
 ## What it does
 

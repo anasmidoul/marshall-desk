@@ -1,13 +1,13 @@
 {
-  "name": "marshal-desk",
+  "name": "milo",
   "private": true,
   "packageManager": "pnpm@12.16.1",
   "engines": {
     "node": ">=24"
   },
   "scripts": {
-    "dev": "pnpm --filter @marshal-desk/web dev",
-    "build": "pnpm --filter @marshal-desk/web build",
+    "dev": "pnpm --filter @milo/web dev",
+    "build": "pnpm --filter @milo/web build",
     "lint": "pnpm -r lint",
     "typecheck": "pnpm -r typecheck",
     "format": "prettier --write .",

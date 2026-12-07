@@ -3,7 +3,7 @@
 // the visitor from the visitor key, whose SHA-256 is all Postgres keeps.
 import { createHash, randomBytes } from "node:crypto";
 
-import type { PublicWidget, WorkspaceDb } from "@marshal-desk/db";
+import type { PublicWidget, WorkspaceDb } from "@milo/db";
 
 import { isAllowedEmbedOrigin } from "../embed-policy";
 import type { CapturedDetails } from "./details";

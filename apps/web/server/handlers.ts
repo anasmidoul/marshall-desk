@@ -1,4 +1,4 @@
-import { errorStatusMap } from "@marshal-desk/contract";
+import { errorStatusMap } from "@milo/contract";
 import { OpenAPIGenerator } from "@orpc/openapi";
 import { OpenAPIHandler } from "@orpc/openapi/fetch";
 import { COMMON_ERROR_STATUS_MAP, onError } from "@orpc/server";
@@ -79,7 +79,7 @@ function getSpec() {
     converters: [new ZodToJsonSchemaConverter()],
   }).generate(router, {
     base: {
-      info: { title: "MarshallDesk", version: "1.0.0" },
+      info: { title: "Milo", version: "1.0.0" },
       servers: [{ url: OPENAPI_PREFIX }],
     },
   });

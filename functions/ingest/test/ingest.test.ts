@@ -12,8 +12,8 @@ import {
   createWorkspaceForOwner,
   findKnowledgeSourceByObjectKey,
   type WorkspaceDb,
-} from "@marshal-desk/db";
-import { workspaceRoom } from "@marshal-desk/shared";
+} from "@milo/db";
+import { workspaceRoom } from "@milo/shared";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { createHandler } from "../src/handler";

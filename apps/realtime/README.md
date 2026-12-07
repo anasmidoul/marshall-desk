@@ -1,4 +1,4 @@
-# @marshal-desk/realtime
+# @milo/realtime
 
 The realtime Worker: `partyserver` rooms on Cloudflare Workers and Durable Objects ([ADR 0001](../../docs/adr/0001-partykit-on-cloudflare-for-realtime.md), [ADR 0007](../../docs/adr/0007-realtime-rooms-and-owner-room-tickets.md)).
 
@@ -26,24 +26,24 @@ The free Cloudflare plan is enough: the Durable Objects are SQLite-backed (`new_
 ## Local development
 
 1. Copy `.dev.vars.example` to `.dev.vars` (gitignored) and fill in the values, matching `apps/web/.env.local`.
-2. From the repo root: `pnpm --filter @marshal-desk/realtime dev` (Wrangler on port 8787).
+2. From the repo root: `pnpm --filter @milo/realtime dev` (Wrangler on port 8787).
 3. In `apps/web/.env.local`: `NEXT_PUBLIC_REALTIME_HOST=localhost:8787` and `REALTIME_PUBLISH_URL=http://localhost:8787`.
 
-Tests: `pnpm --filter @marshal-desk/realtime test`.
+Tests: `pnpm --filter @milo/realtime test`.
 
 A Neon Function can't reach localhost, so the ingestion function on the Development branch publishes to the dev Worker. To check ingestion end to end, point the local web app at the dev Worker too:
 
 ```
-NEXT_PUBLIC_REALTIME_HOST=marshalldesk-realtime-dev.marshal-desk-realtime.workers.dev
-REALTIME_PUBLISH_URL=https://marshalldesk-realtime-dev.marshal-desk-realtime.workers.dev
+NEXT_PUBLIC_REALTIME_HOST=milo-realtime-dev.marshal-desk-realtime.workers.dev
+REALTIME_PUBLISH_URL=https://milo-realtime-dev.marshal-desk-realtime.workers.dev
 ```
 
 ## Deployment
 
 | | Dev | Production |
 | --- | --- | --- |
-| Worker | `marshalldesk-realtime-dev` ("MarshallDesk Realtime Dev") | The top-level config (`marshal-desk-realtime`) |
-| URL | `https://marshalldesk-realtime-dev.marshal-desk-realtime.workers.dev` | Not deployed yet, deliberately: it is deployed at launch |
+| Worker | `milo-realtime-dev` ("Milo Realtime Dev") | The top-level config (`milo-realtime`) |
+| URL | `https://milo-realtime-dev.marshal-desk-realtime.workers.dev` | `https://milo-realtime.marshal-desk-realtime.workers.dev` (`APP_ORIGIN` `https://milo-support.vercel.app`) |
 | Deploy | `wrangler deploy --env dev` from `apps/realtime` | `wrangler deploy` from `apps/realtime` |
 | Secrets | `wrangler secret put <NAME> --env dev` | `wrangler secret put <NAME>` |
 

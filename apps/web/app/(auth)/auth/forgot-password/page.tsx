@@ -6,7 +6,7 @@ import { ForgotPasswordForm } from "@/components/auth/forgot-password-form";
 import { SignedInGate } from "@/components/auth/signed-in-gate";
 
 export const metadata: Metadata = {
-  title: "Reset your password · MarshallDesk",
+  title: "Reset your password · Milo",
 };
 
 export default function ForgotPasswordPage() {

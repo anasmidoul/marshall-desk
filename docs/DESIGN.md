@@ -1,6 +1,6 @@
-# MarshallDesk design system
+# Milo design system
 
-How MarshallDesk looks and how its UI is built. Tokens live in [`apps/web/app/globals.css`](../apps/web/app/globals.css); components live in [`apps/web/components/ui/`](../apps/web/components/ui/) (shadcn/ui) and [`apps/web/components/landing/`](../apps/web/components/landing/). Product behaviour is in [PRD.md](../PRD.md); technologies and versions are in [TECH-STACK.md](TECH-STACK.md).
+How Milo looks and how its UI is built. Tokens live in [`apps/web/app/globals.css`](../apps/web/app/globals.css); components live in [`apps/web/components/ui/`](../apps/web/components/ui/) (shadcn/ui) and [`apps/web/components/landing/`](../apps/web/components/landing/). Product behaviour is in [PRD.md](../PRD.md); technologies and versions are in [TECH-STACK.md](TECH-STACK.md).
 
 ## Principles
 
@@ -12,7 +12,7 @@ How MarshallDesk looks and how its UI is built. Tokens live in [`apps/web/app/gl
 
 ## Surfaces
 
-MarshallDesk has two visual surfaces that share fonts and primitives but not colors.
+Milo has two visual surfaces that share fonts and primitives but not colors.
 
 | Surface       | Where                          | Look                                                                                                                   |
 | ------------- | ------------------------------ | ---------------------------------------------------------------------------------------------------------------------- |
@@ -23,7 +23,7 @@ The auth layout joins the two: a product form column beside a marketing panel.
 
 ## Typography
 
-MarshallDesk uses the Geist family everywhere, self-hosted through `next/font/google`.
+Milo uses the Geist family everywhere, self-hosted through `next/font/google`.
 
 | Role    | Font                                                      | Loaded in    | Used for                                        |
 | ------- | --------------------------------------------------------- | ------------ | ----------------------------------------------- |
@@ -241,7 +241,7 @@ Shared by the landing page, the auth layout and the dashboard.
 | `BackgroundVideo`                       | `mode="always"` (default)                                   | Decorative full-bleed looping video on `bg-ink`                                                                                              | Landing page                                  |
 | `BackgroundVideo`                       | `mode="lg-only"`                                            | Same, but the `<video>` mounts only at `lg` (64 rem) and up without reduced motion, so nothing downloads on phones; plain `bg-ink` otherwise | Auth layout panel                             |
 
-`BrandMark` takes `href` (default `/`) and `label` (default "MarshallDesk home") for its link.
+`BrandMark` takes `href` (default `/`) and `label` (default "Milo home") for its link.
 
 ### Landing composition (`components/landing/`)
 
@@ -262,7 +262,7 @@ Sign-in, sign-up, verify email, forgot password, reset password and onboarding s
 - **Two columns from `lg` (64 rem):** left, the form column on the product surface (`bg-background` with `bg-dot-matrix`, padding `p-4` / `sm:p-6` / `md:p-10`) holding the form in a `Card variant="auth"` (`max-w-md`); right, the marketing panel (`AuthShowcase`): inset 12 px, `rounded-xl`, `bg-ink` with `BackgroundVideo mode="lg-only"`. Below `lg` the panel is hidden and its video never mounts; with reduced motion it stays black behind its text. No poster.
 - **No page scroll:** the layout is exactly one viewport (`h-svh`). Below 760 px of height the spacing tightens; if a window is still too short for the form, only the form area scrolls.
 - **Panel content:** bottom left, padding 40 px: `TrustRow` with its own avatars and pill text, a two-line sentence-case Geist Pixel headline and one subline, the same on every auth page. No stats. Copy follows the Honest copy principle.
-- **Brand:** product `BrandMark` (`size="md"`) and the "MarshallDesk" wordmark as one link to `/`, top-left (centered below `md`).
+- **Brand:** product `BrandMark` (`size="md"`) and the "Milo" wordmark as one link to `/`, top-left (centered below `md`).
 - **Form:** centered in the card. Each page renders only its form; links between auth pages use `<Link>` / `router.push`, so the layout and video stay mounted and the video doesn't restart.
 - **Form anatomy** (`components/auth/`): `AuthHeading` (centered `text-2xl` semibold title + one muted line), an optional `FormAlert`, `FieldGroup` of `Field`s (every field has a placeholder; passwords use `PasswordInput`, with a show / hide button) (`FieldLabel`, `Input`, `FieldError` or a `FieldDescription` hint), the primary `SubmitButton` (full width; disabled with a `Spinner` while pending), secondary actions as `ghost` buttons, `FieldSeparator` "Or" above "Continue with Google" (`outline-card`, inline four-color "G"), and a centered `FieldDescription` link to the sibling page.
 - **Messages:** field errors under the field (`data-invalid` on `Field`; on the control, `aria-invalid` and `aria-describedby` pointing at the `FieldError` id `<input-id>-error`, or at the hint `<input-id>-hint` while there is no error; `describedBy()` in `field-a11y.ts` builds both). Request-level errors and confirmations go in `FormAlert` (`Alert`; errors are `destructive` with `CircleAlert` and `role="alert"`, confirmations `default` with `CircleCheck` and `role="status"`). Copy is one plain sentence; magic-link and password-reset confirmations never reveal whether an account exists.
@@ -285,7 +285,7 @@ Sign-in, sign-up, verify email, forgot password, reset password and onboarding s
 | `onboarding-form.tsx` / `onboarding-gate.tsx`                                                                             | Workspace name; server gate                                                                    |
 | `signed-in-gate.tsx`                                                                                                      | Sends a signed-in visitor of a public auth page onward                                         |
 | `auth-heading.tsx`, `password-input.tsx`, `form-alert.tsx`, `submit-button.tsx`, `otp-input.tsx`, `google-button.tsx`, `auth-form-skeleton.tsx` | Shared form parts                                                                              |
-| `schemas.ts`, `auth-errors.ts`, `use-resend-cooldown.ts`                                                                  | Zod schemas (the workspace name comes from `@marshal-desk/contract`), error copy, resend timer |
+| `schemas.ts`, `auth-errors.ts`, `use-resend-cooldown.ts`                                                                  | Zod schemas (the workspace name comes from `@milo/contract`), error copy, resend timer |
 | `field-a11y.ts`, `use-reset-on-hide.ts`, `use-sign-out.ts`                                                                | ARIA wiring for field messages, clearing hidden pages, sign-out + full reload                  |
 
 ## Dashboard shell
@@ -296,11 +296,11 @@ The owner's dashboard (`app/dashboard/`) is the shadcn sidebar layout on the pro
 
 - **Layout** (`app/dashboard/layout.tsx`): `TooltipProvider` → `SidebarProvider` → `AppSidebar collapsible="icon" variant="inset"` + `SidebarInset` (header, then the page). From `md`, the content is a rounded panel (`rounded-xl`, 8 px margin, `shadow-sm`) on the sidebar background; `overflow-clip` rounds its corners without breaking `sticky` children. The session gate (`requireDashboardUser()`) and the `sidebar_state` cookie are read in an async component under `<Suspense>`; the fallback, `DashboardShellSkeleton`, is the static shell.
 - **Sidebar:** 16 rem expanded; collapses to a 3.75 rem icon rail on desktop (trigger button or Cmd/Ctrl+B), with the same space left and right of the icons, and becomes an off-canvas sheet below 768 px. The collapsed state is saved in the `sidebar_state` cookie and restored on reload. Nav items show tooltips only in the icon rail.
-- **Header of the sidebar:** product `BrandMark` (`size="md"`, links to `/dashboard`) and the "MarshallDesk" wordmark; only the mark stays in the icon rail. The mark, the nav icons and the user's avatar share one center line, expanded or collapsed.
+- **Header of the sidebar:** product `BrandMark` (`size="md"`, links to `/dashboard`) and the "Milo" wordmark; only the mark stays in the icon rail. The mark, the nav icons and the user's avatar share one center line, expanded or collapsed.
 - **Navigation:** Home (`/dashboard`, `HouseIcon`) and Inbox (`/dashboard/inbox`, `InboxIcon`), defined once in `components/dashboard/nav-items.ts`. Home is active only on `/dashboard` exactly; other items also match their sub-paths. Items are 44 px high with 20 px icons (`SidebarMenuButton size="nav"`), 8 px apart. Tapping an item closes the mobile sheet.
 - **User menu (footer):** a 36 px avatar (the account's photo when the sign-in provider gives one, else a DiceBear `glass` avatar generated from the name; initials only if the image fails), name and email in `foreground` (the email at 70% opacity); the menu holds a Theme submenu (Light, Dark, System) and "Log out". It stays open while signing out (spinner on the item); a failure shows as a `FormAlert` in the menu and the owner stays put.
 - **Page header:** 56 px; sidebar trigger (`Button size="icon-header"`), vertical separator, the active item's title (`text-lg`). On the right: a quiet "Reconnecting…" while the realtime connection is down for more than a second, and a ghost "Turn on notifications" button (icon only on phones) that asks for browser-notification permission only when clicked; it shows "Notifications blocked" with a tooltip when denied and hides when unsupported or once on.
-- **Notifications:** a conversation entering Waiting plays a short chime and, while the tab is in the background or the owner isn't on the Inbox, shows a browser notification that opens the conversation. While the tab is in the background, Waiting conversations and new visitor messages add to an unread count in the tab title ("(2) Inbox · MarshallDesk"), cleared when the tab regains focus.
+- **Notifications:** a conversation entering Waiting plays a short chime and, while the tab is in the background or the owner isn't on the Inbox, shows a browser notification that opens the conversation. While the tab is in the background, Waiting conversations and new visitor messages add to an unread count in the tab title ("(2) Inbox · Milo"), cleared when the tab regains focus.
 - **Pages:** content padded `p-4` / `lg:p-6`. Empty and placeholder states use `Empty` (`components/ui/empty.tsx`, no border) with an icon `EmptyMedia`, a short title and one honest line about what comes next. Each page runs `requireDashboardUser()` itself in an async component under `<Suspense>`: the layout's gate doesn't stop the page segment from rendering.
 - **Errors:** `app/dashboard/error.tsx` renders inside the shell (sidebar and header stay): an `Empty` with "This page didn't load" and "Try again", which resets failed TanStack queries and calls `retry()`. A `useSuspenseQuery` that fails lands here.
 - **Not found:** `app/not-found.tsx` covers every unmatched URL: brand link top-left, an `Empty` with "Page not found", "Go to your dashboard" (`default`) and "Back to home" (`outline`).

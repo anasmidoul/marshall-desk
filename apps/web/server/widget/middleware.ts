@@ -1,4 +1,4 @@
-import { createWorkspaceDb, type WorkspaceDb } from "@marshal-desk/db";
+import { createWorkspaceDb, type WorkspaceDb } from "@milo/db";
 import { ORPCError } from "@orpc/server";
 
 import { base } from "../base";

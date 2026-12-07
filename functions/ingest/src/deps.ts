@@ -7,16 +7,13 @@ import {
   S3Client,
   S3ServiceException,
 } from "@aws-sdk/client-s3";
-import {
-  createWorkspaceDb,
-  findKnowledgeSourceByObjectKey,
-} from "@marshal-desk/db";
+import { createWorkspaceDb, findKnowledgeSourceByObjectKey } from "@milo/db";
 import {
   createHttpPublisher,
   disabledPublisher,
   EMBEDDING_MODEL,
   type RealtimePublisher,
-} from "@marshal-desk/shared";
+} from "@milo/shared";
 import { embedMany } from "ai";
 import { z } from "zod";
 

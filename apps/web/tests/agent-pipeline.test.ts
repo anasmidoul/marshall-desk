@@ -6,8 +6,8 @@
  */
 import { randomUUID } from "node:crypto";
 
-import { createWorkspaceDb } from "@marshal-desk/db";
-import { WAITING_NOTICE } from "@marshal-desk/shared";
+import { createWorkspaceDb } from "@milo/db";
+import { WAITING_NOTICE } from "@milo/shared";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { nextMessageTime } from "@/server/agent/pipeline";

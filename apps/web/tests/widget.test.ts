@@ -9,8 +9,8 @@
  */
 import { randomUUID } from "node:crypto";
 
-import { createWorkspaceDb } from "@marshal-desk/db";
-import { WAITING_NOTICE } from "@marshal-desk/shared";
+import { createWorkspaceDb } from "@milo/db";
+import { WAITING_NOTICE } from "@milo/shared";
 import { createRouterClient, ORPCError } from "@orpc/server";
 import { SignJWT } from "jose";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -159,7 +159,7 @@ async function signed(
     ...payload,
   })
     .setProtectedHeader({ alg: "HS256" })
-    .setAudience(options.aud ?? "marshaldesk-widget")
+    .setAudience(options.aud ?? "milo-widget")
     .setIssuedAt(now - 10)
     .setExpirationTime(options.exp ?? now + 600)
     .sign(options.key ?? secretKey());
@@ -263,7 +263,7 @@ describe("widget.session", () => {
 
     const claims = claimsOf(result.token);
     expect(claims).toMatchObject({
-      aud: "marshaldesk-widget",
+      aud: "milo-widget",
       sub: result.visitorId,
       wid: a.id,
       cid: "",
@@ -404,7 +404,7 @@ describe("visitor token", () => {
     await refused(
       await signed(
         { sub: visitorId, wid: a.id, cid: "" },
-        { aud: "marshaldesk-realtime" },
+        { aud: "milo-realtime" },
       ),
     );
   });
@@ -435,7 +435,7 @@ describe("visitor token", () => {
       sub: visitorId,
       wid: a.id,
       cid: "",
-      aud: "marshaldesk-widget",
+      aud: "milo-widget",
       scope: ["conversation:read", "conversation:write"],
       iat: now,
       exp: now + 600,

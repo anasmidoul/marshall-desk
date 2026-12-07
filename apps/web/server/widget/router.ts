@@ -2,8 +2,8 @@
 // workspace from the widget key; every other procedure takes the workspace,
 // visitor and conversation only from the verified visitor JWT
 // (`requireVisitor`). Workspace IDs in input or headers are never read.
-import { createWorkspaceDb, findPublicWidgetByKey } from "@marshal-desk/db";
-import { isAgentOn } from "@marshal-desk/shared";
+import { createWorkspaceDb, findPublicWidgetByKey } from "@milo/db";
+import { isAgentOn } from "@milo/shared";
 
 import { base } from "../base";
 import { publicationsFor, publishAfterCommit } from "../realtime/events";

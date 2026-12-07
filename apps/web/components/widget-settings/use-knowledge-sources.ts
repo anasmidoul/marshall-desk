@@ -4,7 +4,7 @@ import {
   KNOWLEDGE_LIMITS,
   knowledgeFileExtension,
   type KnowledgeSourceData,
-} from "@marshal-desk/contract";
+} from "@milo/contract";
 import { ORPCError } from "@orpc/client";
 import { useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { useState } from "react";

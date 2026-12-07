@@ -1,4 +1,4 @@
-import { createWorkspaceForOwner } from "@marshal-desk/db";
+import { createWorkspaceForOwner } from "@milo/db";
 import { ORPCError } from "@orpc/server";
 
 import { base } from "./base";

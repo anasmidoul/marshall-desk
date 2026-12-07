@@ -32,7 +32,7 @@
 // Waiting notice instead of silence.
 import { randomUUID } from "node:crypto";
 
-import type { WorkspaceDb, WorkspaceTx } from "@marshal-desk/db";
+import type { WorkspaceDb, WorkspaceTx } from "@milo/db";
 import {
   conversationRoom,
   type ConversationMessage,
@@ -40,7 +40,7 @@ import {
   type RealtimePublisher,
   STREAM_TEXT_MAX_LENGTH,
   WAITING_NOTICE,
-} from "@marshal-desk/shared";
+} from "@milo/shared";
 
 import { MESSAGE_SELECT, toMessage } from "../messages";
 import { publicationsFor, sendPublications } from "../realtime/events";

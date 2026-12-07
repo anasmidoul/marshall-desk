@@ -1,4 +1,4 @@
-# MarshallDesk
+# Milo
 
 Intercom-style customer support: businesses embed a chat widget, an agent answers visitors from the workspace's knowledge base, and the owner takes over when needed. pnpm monorepo, Next.js on Vercel, Neon, PartyKit on Cloudflare.
 
@@ -30,8 +30,8 @@ Run from the repo root:
 
 - `pnpm dev` / `pnpm build`: the web app
 - `pnpm typecheck`, `pnpm lint`, `pnpm format:check`: the done gate. Work is finished when all three pass (plus `pnpm build` for `apps/web` changes).
-- `pnpm --filter @marshal-desk/db migrate:dev` / `generate`: Prisma
-- `pnpm --filter @marshal-desk/web test`: workspace-isolation tests (Vitest, against the Development database)
+- `pnpm --filter @milo/db migrate:dev` / `generate`: Prisma
+- `pnpm --filter @milo/web test`: workspace-isolation tests (Vitest, against the Development database)
 - `pnpm --filter <package> add <dep>`: add a dependency to the package that uses it
 - A dependency whose install script must run goes under `allowBuilds` in `pnpm-workspace.yaml`; pnpm skips install scripts otherwise.
 
@@ -42,7 +42,7 @@ There is no row-level security; isolation is the server's job.
 - Workspace comes only from a verified source: the owner's membership (`dashboard.*` middleware), the visitor JWT's `wid`/`cid` (`widget.*` middleware, check `aud` and `exp`), or the knowledge source row for an object key (ingestion, via `findKnowledgeSourceByObjectKey` in `packages/db`, on a request carrying Neon's `X-Neon-Trigger-Invocation-Id` header). The public widget config, the visitor-session exchange and the embed's CSP resolve the widget key with the narrow `findPublicWidgetByKey` lookup in `packages/db`. The realtime Worker takes it from the room name, checked against an owner room ticket (minted by `dashboard.realtime.ticket` after the membership check) or the visitor JWT.
 - A `workspace_id` in a request body, query string or header is untrusted input.
 - Procedures and the ingestion function use the workspace-scoped Prisma client (`createWorkspaceDb`). The unscoped client belongs to migrations (and the auto-close cron, when it is added).
-- Raw SQL lives only in TypedSQL files in `packages/db/prisma/sql`, each taking the workspace ID as a parameter, and is called only through the scoped client's workspace-bound wrappers (`db.chunks.*`). `pnpm --filter @marshal-desk/db generate` runs `prisma generate --sql`, which needs a database URL.
+- Raw SQL lives only in TypedSQL files in `packages/db/prisma/sql`, each taking the workspace ID as a parameter, and is called only through the scoped client's workspace-bound wrappers (`db.chunks.*`). `pnpm --filter @milo/db generate` runs `prisma generate --sql`, which needs a database URL.
 - Every new procedure group gets a workspace-isolation test.
 - CORS and allowed domains are product controls, not authorization.
 
